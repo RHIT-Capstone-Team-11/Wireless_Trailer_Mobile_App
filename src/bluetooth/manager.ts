@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { PermissionsAndroid, Platform, TurboModuleRegistry } from 'react-native';
 import type { BleState, Peripheral } from 'react-native-ble-manager';
 
 import { CONNECT_TIMEOUT_MS, DEVICE_NAME, SCAN_SECONDS, SERVICE_UUIDS } from './config';
@@ -9,13 +9,14 @@ type BleManager = BleLibrary['default'];
 // The system Bluetooth prompt on iOS holds the state as unknown until it is answered.
 const STATE_TIMEOUT_MS = 30_000;
 
-// Loaded on first use because importing it throws where the native module is missing (Expo Go).
+// Loaded on first use because importing it fails where the native module is missing (Expo Go).
+// Checked up front because try/catch can't catch that failure: Metro reports it as a fatal error
+// and require returns undefined.
 function loadBle(): BleLibrary {
-  try {
-    return require('react-native-ble-manager');
-  } catch {
+  if (!TurboModuleRegistry.get('BleManager')) {
     throw new Error("Bluetooth needs a development build. It doesn't work in Expo Go.");
   }
+  return require('react-native-ble-manager');
 }
 
 async function requestAndroidPermissions() {
@@ -73,7 +74,7 @@ function isTrailer(peripheral: Peripheral) {
   return peripheral.name === DEVICE_NAME || peripheral.advertising?.localName === DEVICE_NAME;
 }
 
-function scanForTrailer({ default: manager, BleScanMode }: BleLibrary) {
+function scanForTrailer({ default: manager, BleScanMode }: BleLibrary, isTarget: (peripheral: Peripheral) => boolean) {
   return new Promise<Peripheral>((resolve, reject) => {
     const finish = (settle: () => void) => {
       clearTimeout(timer);
@@ -86,7 +87,7 @@ function scanForTrailer({ default: manager, BleScanMode }: BleLibrary) {
     }, SCAN_SECONDS * 1000);
     // Matched here instead of with the scan's name filter, which is unreliable on Android.
     const subscription = manager.onDiscoverPeripheral((peripheral) => {
-      if (isTrailer(peripheral)) finish(() => resolve(peripheral));
+      if (isTarget(peripheral)) finish(() => resolve(peripheral));
     });
 
     manager
@@ -113,11 +114,60 @@ async function connectWithTimeout(manager: BleManager, id: string) {
   }
 }
 
+export type ScannedTrailer = { id: string; name: string };
+
 /**
- * Finds the trailer and connects to it.
- * Resolves to a function that disconnects. `onLost` fires if the link drops any other way.
+ * Reports nearby trailers to `onFound` so one can be paired, without connecting to any of them.
+ * May report the same trailer repeatedly. `onFinished` fires when the scan ends for any reason.
+ * Resolves to a function that stops the scan early.
  */
-export async function connectToTrailer(onLost: () => void): Promise<() => void> {
+export async function scanForTrailers(
+  onFound: (trailer: ScannedTrailer) => void,
+  onFinished: () => void,
+): Promise<() => void> {
+  const ble = loadBle();
+  const { default: manager, BleScanMode } = ble;
+
+  await requestAndroidPermissions();
+  await ensureBluetoothOn(ble);
+
+  const report = (peripheral: Peripheral) => {
+    if (isTrailer(peripheral)) onFound({ id: peripheral.id, name: DEVICE_NAME });
+  };
+
+  // A device that is already connected stops advertising, so the scan alone wouldn't find it.
+  const connected = await manager.getConnectedPeripherals(SERVICE_UUIDS);
+  connected.forEach(report);
+
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    subscription.remove();
+    manager.stopScan().catch(() => {});
+    onFinished();
+  };
+  const timer = setTimeout(stop, SCAN_SECONDS * 1000);
+  const subscription = manager.onDiscoverPeripheral(report);
+
+  try {
+    await manager.scan({ serviceUUIDs: SERVICE_UUIDS, seconds: SCAN_SECONDS, scanMode: BleScanMode.LowLatency });
+  } catch (e) {
+    stop();
+    throw e;
+  }
+  return stop;
+}
+
+export type TrailerConnection = { deviceId: string; disconnect: () => void };
+
+/**
+ * Connects to the trailer with this `deviceId`, or to the first trailer found if there isn't one.
+ * `onLost` fires if the link drops any way other than calling `disconnect`.
+ */
+export async function connectToTrailer(onLost: () => void, deviceId?: string): Promise<TrailerConnection> {
+  const isTarget = (peripheral: Peripheral) => (deviceId ? peripheral.id === deviceId : isTrailer(peripheral));
   const ble = loadBle();
   const { default: manager, BleState: states } = ble;
 
@@ -126,7 +176,7 @@ export async function connectToTrailer(onLost: () => void): Promise<() => void> 
 
   // A device that is already connected stops advertising, so a scan wouldn't find it after a JS reload.
   const connected = await manager.getConnectedPeripherals(SERVICE_UUIDS);
-  const { id } = connected.find(isTrailer) ?? (await scanForTrailer(ble));
+  const { id } = connected.find(isTarget) ?? (await scanForTrailer(ble, isTarget));
   await connectWithTimeout(manager, id);
 
   const stopListening = () => {
@@ -144,8 +194,11 @@ export async function connectToTrailer(onLost: () => void): Promise<() => void> 
     if (state !== states.On) handleLost();
   });
 
-  return () => {
-    stopListening();
-    manager.disconnect(id).catch((e) => console.warn('Bluetooth disconnect failed:', e));
+  return {
+    deviceId: id,
+    disconnect: () => {
+      stopListening();
+      manager.disconnect(id).catch((e) => console.warn('Bluetooth disconnect failed:', e));
+    },
   };
 }

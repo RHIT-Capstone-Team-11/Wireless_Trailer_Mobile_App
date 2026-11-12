@@ -20,6 +20,8 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Protected guard={!!user}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="add-equipment" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settings" />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
         <Stack.Screen name="sign-in" />

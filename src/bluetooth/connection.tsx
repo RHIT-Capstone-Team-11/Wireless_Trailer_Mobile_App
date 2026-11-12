@@ -17,7 +17,10 @@ type BluetoothContextValue = {
   status: BluetoothStatus;
   /** Why the last attempt failed or the link dropped, or null. */
   error: string | null;
-  connect: () => Promise<void>;
+  /** The connected trailer's Bluetooth ID, or null. */
+  connectedDeviceId: string | null;
+  /** Connects to this paired trailer, or to the first trailer found if no ID is given. */
+  connect: (deviceId?: string) => Promise<void>;
   disconnect: () => void;
 };
 
@@ -32,6 +35,7 @@ export function useBluetooth() {
 export function BluetoothProvider({ children }: PropsWithChildren) {
   const [status, setStatus] = useState<BluetoothStatus>('disconnected');
   const [error, setError] = useState<string | null>(null);
+  const [connectedDeviceId, setConnectedDeviceId] = useState<string | null>(null);
   const disconnectRef = useRef<(() => void) | null>(null);
   const isMounted = useRef(true);
 
@@ -45,20 +49,22 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (deviceId?: string) => {
     setStatus('connecting');
     setError(null);
     try {
-      const disconnectTrailer = await connectToTrailer(() => {
+      const connection = await connectToTrailer(() => {
         disconnectRef.current = null;
+        setConnectedDeviceId(null);
         setStatus('disconnected');
         setError('Connection to the trailer was lost.');
-      });
+      }, deviceId);
       if (!isMounted.current) {
-        disconnectTrailer();
+        connection.disconnect();
         return;
       }
-      disconnectRef.current = disconnectTrailer;
+      disconnectRef.current = connection.disconnect;
+      setConnectedDeviceId(connection.deviceId);
       setStatus('connected');
     } catch (e) {
       console.warn('Bluetooth connect failed:', e);
@@ -71,13 +77,14 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
   const disconnect = useCallback(() => {
     disconnectRef.current?.();
     disconnectRef.current = null;
+    setConnectedDeviceId(null);
     setStatus('disconnected');
     setError(null);
   }, []);
 
   const value = useMemo<BluetoothContextValue>(
-    () => ({ status, error, connect, disconnect }),
-    [status, error, connect, disconnect],
+    () => ({ status, error, connectedDeviceId, connect, disconnect }),
+    [status, error, connectedDeviceId, connect, disconnect],
   );
 
   return <BluetoothContext value={value}>{children}</BluetoothContext>;

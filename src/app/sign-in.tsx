@@ -18,17 +18,38 @@ import { Wordmark } from '@/components/Wordmark';
 import { colors, radius, type } from '@/theme';
 
 export default function SignIn() {
-  const { signIn } = useSession();
+  const { signIn, signUp } = useSession();
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const onSubmit = async () => {
     setSubmitting(true);
-    setError(await signIn(email, password));
+    setError(null);
+    setNotice(null);
+    if (isSignUp) {
+      const result = await signUp(name, email, password);
+      setError(result.error);
+      if (result.confirmEmail) {
+        setIsSignUp(false);
+        setPassword('');
+        setNotice('Check your email to confirm your account, then sign in.');
+      }
+    } else {
+      setError(await signIn(email, password));
+    }
     setSubmitting(false);
+  };
+
+  const switchMode = () => {
+    setIsSignUp((current) => !current);
+    setError(null);
+    setNotice(null);
   };
 
   return (
@@ -36,15 +57,29 @@ export default function SignIn() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.hero}>
-            <View style={styles.logo}>
-              <Feather name="bluetooth" size={28} color={colors.amber} />
-            </View>
-            <Text style={[type.eyebrow, { marginTop: 24 }]}>Wireless trailer system</Text>
+            <Text style={type.eyebrow}>Wireless trailer system</Text>
             <Wordmark size={40} style={{ marginTop: 6 }} />
             <Text style={[type.caption, { marginTop: 10, fontSize: 15 }]}>
-              Sign in to connect and monitor your truck and trailer.
+              {isSignUp ? 'Create an account' : 'Sign in'} to connect and monitor your truck and trailer.
             </Text>
           </View>
+
+          {isSignUp && (
+            <>
+              <Text style={styles.label}>Name</Text>
+              <TextInput
+                style={[styles.input, { marginBottom: 16 }]}
+                value={name}
+                onChangeText={setName}
+                placeholder="Your name"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="words"
+                autoComplete="name"
+                textContentType="name"
+                returnKeyType="next"
+              />
+            </>
+          )}
 
           <Text style={styles.label}>Email</Text>
           <TextInput
@@ -69,8 +104,8 @@ export default function SignIn() {
               placeholder="••••••••"
               placeholderTextColor={colors.textMuted}
               secureTextEntry={!showPassword}
-              autoComplete="password"
-              textContentType="password"
+              autoComplete={isSignUp ? 'new-password' : 'password'}
+              textContentType={isSignUp ? 'newPassword' : 'password'}
               returnKeyType="go"
               onSubmitEditing={onSubmit}
             />
@@ -84,6 +119,7 @@ export default function SignIn() {
           </View>
 
           {error && <Text style={styles.error}>{error}</Text>}
+          {notice && <Text style={styles.notice}>{notice}</Text>}
 
           <Pressable
             onPress={onSubmit}
@@ -92,8 +128,14 @@ export default function SignIn() {
             {submitting ? (
               <ActivityIndicator color={colors.ink} />
             ) : (
-              <Text style={styles.buttonText}>Sign in</Text>
+              <Text style={styles.buttonText}>{isSignUp ? 'Create account' : 'Sign in'}</Text>
             )}
+          </Pressable>
+
+          <Pressable onPress={switchMode} disabled={submitting} hitSlop={8} style={styles.switchMode}>
+            <Text style={styles.switchModeText}>
+              {isSignUp ? 'Already have an account? Sign in' : 'New here? Create an account'}
+            </Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -105,14 +147,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   hero: { marginBottom: 36 },
-  logo: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.md,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   label: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: 8 },
   input: {
     backgroundColor: colors.surface,
@@ -133,6 +167,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   error: { color: colors.danger, marginTop: 14, fontSize: 13 },
+  notice: { color: colors.text, marginTop: 14, fontSize: 13 },
+  switchMode: { marginTop: 18, alignItems: 'center' },
+  switchModeText: { fontSize: 14, fontWeight: '600', color: colors.text },
   button: {
     marginTop: 28,
     backgroundColor: colors.amber,

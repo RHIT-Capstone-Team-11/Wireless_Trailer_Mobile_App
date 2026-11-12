@@ -6,20 +6,30 @@ import Feather from '@expo/vector-icons/Feather';
 import { initials, useSession } from '@/auth/session';
 import { DEVICE_NAME } from '@/bluetooth/config';
 import { useBluetooth } from '@/bluetooth/connection';
+import { confirmAction } from '@/components/dialogs';
 import { Wordmark } from '@/components/Wordmark';
 import { Card, IconTile, Pill, SectionHeader, type IconName } from '@/components/ui';
+import type { Equipment } from '@/equipment/api';
+import { useEquipment } from '@/equipment/useEquipment';
 import { colors, radius, type } from '@/theme';
 
 type HealthItem = { label: string; icon: IconName; ok: boolean };
 
-// Placeholder data until the hardware reports its equipment over Bluetooth.
-const EQUIPMENT = [{ id: '1', name: 'Truck/Trailer 1', detail: 'Truck 1 + Trailer 1 · Bluetooth' }];
-
 export default function Home() {
   const { user } = useSession();
-  const { status, error, connect, disconnect } = useBluetooth();
+  const { status, error, connectedDeviceId, connect, disconnect } = useBluetooth();
+  const equipment = useEquipment();
   const connected = status === 'connected';
   const connecting = status === 'connecting';
+  const connectedName = equipment.items.find((item) => item.bleDeviceId === connectedDeviceId)?.name ?? DEVICE_NAME;
+  const firstPairedId = equipment.items.find((item) => item.bleDeviceId)?.bleDeviceId ?? undefined;
+
+  const removeItem = (item: Equipment) => {
+    confirmAction('Remove equipment', `Remove ${item.name} from your equipment?`, 'Remove', () => {
+      if (item.bleDeviceId && item.bleDeviceId === connectedDeviceId) disconnect();
+      equipment.remove(item.id);
+    });
+  };
 
   const health: HealthItem[] = [
     { label: 'Running lights', icon: 'shield', ok: true },
@@ -52,13 +62,13 @@ export default function Home() {
           </View>
           <Text style={styles.statusDetail}>
             {connected
-              ? `Connected to ${DEVICE_NAME}`
+              ? `Connected to ${connectedName}`
               : connecting
                 ? 'Looking for your trailer…'
                 : (error ?? 'No device connected')}
           </Text>
           <Pressable
-            onPress={connected ? disconnect : connect}
+            onPress={connected ? disconnect : () => connect(firstPairedId)}
             disabled={connecting}
             accessibilityState={{ busy: connecting, disabled: connecting }}
             style={({ pressed }) => [styles.connectButton, (pressed || connecting) && { opacity: 0.85 }]}>
@@ -77,21 +87,61 @@ export default function Home() {
           eyebrow="Connections"
           title="Your equipment"
           right={
-            <Pressable hitSlop={8}>
+            <Pressable
+              onPress={() => router.push('/add-equipment')}
+              accessibilityRole="button"
+              accessibilityLabel="Add equipment"
+              hitSlop={8}>
               <Text style={styles.addText}>+ Add</Text>
             </Pressable>
           }
         />
-        {EQUIPMENT.map((item) => (
-          <Card key={item.id} style={styles.row}>
-            <IconTile name="truck" size={46} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{item.name}</Text>
-              <Text style={type.caption}>{item.detail}</Text>
-            </View>
-            <Pill label={connected ? 'Connected' : 'Offline'} />
+        {equipment.isLoading && <ActivityIndicator color={colors.amber} style={{ marginVertical: 16 }} />}
+        {equipment.error && (
+          <Pressable onPress={equipment.refresh} accessibilityRole="button" style={{ marginBottom: 12 }}>
+            <Text style={styles.listError}>{equipment.error}</Text>
+            <Text style={styles.retryText}>Tap to try again</Text>
+          </Pressable>
+        )}
+        {!equipment.isLoading && !equipment.error && equipment.items.length === 0 && (
+          <Card style={styles.empty}>
+            <Text style={styles.rowTitle}>No equipment yet</Text>
+            <Text style={type.caption}>Tap + Add to set up your truck and trailer.</Text>
           </Card>
-        ))}
+        )}
+        <View style={{ gap: 12 }}>
+          {equipment.items.map((item) => {
+            const deviceId = item.bleDeviceId;
+            const isConnected = connected && !!deviceId && deviceId === connectedDeviceId;
+            const canConnect = status === 'disconnected' && !!deviceId;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={deviceId ? () => connect(deviceId) : undefined}
+                disabled={!canConnect}
+                accessibilityLabel={canConnect ? `Connect to ${item.name}` : item.name}>
+                <Card style={styles.row}>
+                  <IconTile name="truck" size={46} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{item.name}</Text>
+                    <Text style={type.caption}>
+                      {item.truckName} + {item.trailerName}
+                      {deviceId ? ' · Bluetooth' : ''}
+                    </Text>
+                  </View>
+                  <Pill label={isConnected ? 'Connected' : canConnect ? 'Connect' : deviceId ? 'Offline' : 'Not paired'} />
+                  <Pressable
+                    onPress={() => removeItem(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${item.name}`}
+                    hitSlop={8}>
+                    <Feather name="trash-2" size={18} color={colors.textMuted} />
+                  </Pressable>
+                </Card>
+              </Pressable>
+            );
+          })}
+        </View>
 
         <SectionHeader
           eyebrow="Health"
@@ -169,6 +219,9 @@ const styles = StyleSheet.create({
   connectText: { fontWeight: '700', fontSize: 15, color: colors.ink },
   addText: { fontWeight: '700', fontSize: 13, color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+  empty: { padding: 16 },
+  listError: { fontSize: 13, color: colors.danger },
+  retryText: { fontSize: 13, fontWeight: '700', color: colors.text, marginTop: 4 },
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 3 },
   rowStatus: { fontSize: 14, fontWeight: '700', color: colors.text, marginTop: 2 },
 });

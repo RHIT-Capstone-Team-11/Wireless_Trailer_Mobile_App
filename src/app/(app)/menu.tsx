@@ -1,38 +1,53 @@
-import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
+import { router, type Href } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 
 import { initials, useSession } from '@/auth/session';
-import { Card, IconTile, type IconName } from '@/components/ui';
+import { confirmAction, showMessage } from '@/components/dialogs';
+import { Button, Card, IconTile, type IconName } from '@/components/ui';
 import { colors, radius, type } from '@/theme';
 
-type MenuItem = { label: string; detail?: string; icon: IconName };
+type MenuItem = { label: string; detail?: string; icon: IconName; href: Href };
+
+const PROFILE: MenuItem = {
+  label: 'Personal information',
+  detail: 'Name, email, phone',
+  icon: 'user',
+  href: '/settings/profile',
+};
 
 const ITEMS: MenuItem[] = [
-  { label: 'Personal information', detail: 'Name, email, phone', icon: 'user' },
-  { label: 'App settings', detail: 'Preferences and permissions', icon: 'settings' },
-  { label: 'Privacy & security', icon: 'shield' },
-  { label: 'Help & support', icon: 'help-circle' },
+  { label: 'App settings', detail: 'Preferences and permissions', icon: 'settings', href: '/settings/preferences' },
+  { label: 'Privacy & security', icon: 'shield', href: '/settings/security' },
+  { label: 'Help & support', icon: 'help-circle', href: '/settings/help' },
 ];
 
 export default function Menu() {
-  const { user, signOut } = useSession();
-  const [notifications, setNotifications] = useState(true);
+  const { user, signOut, updateProfile } = useSession();
+  const savedNotifications = user?.notificationsEnabled ?? true;
+  const [notifications, setNotifications] = useState(savedNotifications);
 
-  const confirmSignOut = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('Log out of Wire[Less]?')) signOut();
-      return;
+  // Follows the saved value when it changes, such as after an update from another device.
+  useEffect(() => setNotifications(savedNotifications), [savedNotifications]);
+
+  const toggleNotifications = async (value: boolean) => {
+    setNotifications(value);
+    const error = await updateProfile({ notificationsEnabled: value });
+    if (error) {
+      setNotifications(!value);
+      showMessage("Couldn't save your notification setting", error);
     }
-    Alert.alert('Log out', 'Log out of Wire[Less]?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: signOut },
-    ]);
   };
 
-  const [first, ...rest] = ITEMS;
+  const logOut = async () => {
+    const error = await signOut();
+    if (error) showMessage("Couldn't log out", error);
+  };
+
+  const confirmSignOut = () => confirmAction('Log out', 'Log out of Wire[Less]?', 'Log out', logOut);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -40,7 +55,11 @@ export default function Menu() {
         <Text style={type.eyebrow}>Account & settings</Text>
         <Text style={[type.title, { marginTop: 4, marginBottom: 20 }]}>Menu</Text>
 
-        <Pressable style={styles.profile}>
+        <Pressable
+          onPress={() => router.push(PROFILE.href)}
+          accessibilityRole="button"
+          accessibilityLabel="Edit personal information"
+          style={({ pressed }) => [styles.profile, pressed && { opacity: 0.9 }]}>
           <View style={styles.profileAvatar}>
             <Text style={styles.profileInitials}>{initials(user?.name ?? '')}</Text>
           </View>
@@ -56,7 +75,7 @@ export default function Menu() {
         </Pressable>
 
         <Card style={{ marginTop: 20, overflow: 'hidden' }}>
-          <Row item={first} />
+          <Row item={PROFILE} />
           <View style={styles.row}>
             <IconTile name="bell" />
             <View style={{ flex: 1 }}>
@@ -65,21 +84,18 @@ export default function Menu() {
             </View>
             <Switch
               value={notifications}
-              onValueChange={setNotifications}
+              onValueChange={toggleNotifications}
+              accessibilityLabel="Notifications"
               trackColor={{ true: colors.ink, false: colors.border }}
               thumbColor={colors.surface}
             />
           </View>
-          {rest.map((item) => (
+          {ITEMS.map((item) => (
             <Row key={item.label} item={item} />
           ))}
         </Card>
 
-        <Pressable
-          onPress={confirmSignOut}
-          style={({ pressed }) => [styles.logout, pressed && { opacity: 0.8 }]}>
-          <Text style={styles.logoutText}>Log out</Text>
-        </Pressable>
+        <Button label="Log out" variant="danger" onPress={confirmSignOut} style={{ marginTop: 20 }} />
 
         <Text style={styles.version}>Wire[Less] app · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>
       </ScrollView>
@@ -89,7 +105,10 @@ export default function Menu() {
 
 function Row({ item }: { item: MenuItem }) {
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.background }]}>
+    <Pressable
+      onPress={() => router.push(item.href)}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.background }]}>
       <IconTile name={item.icon} />
       <View style={{ flex: 1 }}>
         <Text style={styles.rowTitle}>{item.label}</Text>
@@ -142,15 +161,5 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  logout: {
-    marginTop: 20,
-    backgroundColor: colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-    borderRadius: radius.sm,
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  logoutText: { color: colors.danger, fontWeight: '700', fontSize: 15 },
   version: { textAlign: 'center', marginTop: 20, fontSize: 12, color: colors.textMuted },
 });
