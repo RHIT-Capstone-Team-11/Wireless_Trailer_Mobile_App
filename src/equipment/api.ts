@@ -60,6 +60,19 @@ export async function addEquipment(equipment: NewEquipment): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function pairEquipment(id: string, bleDeviceId: string, bleDeviceName: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('equipment')
+    .update({ ble_device_id: bleDeviceId, ble_device_name: bleDeviceName })
+    .eq('id', id)
+    .select('id');
+
+  if (error?.code === UNIQUE_VIOLATION) throw new Error('That module is already paired with other equipment.');
+  if (error) throw new Error(error.message);
+  // Row-level security skips disallowed rows silently, so no rows back means nothing was paired.
+  if (data.length === 0) throw new Error("Couldn't pair this equipment. Try again.");
+}
+
 export async function deleteEquipment(id: string): Promise<void> {
   const { error } = await supabase.from('equipment').delete().eq('id', id);
   if (error) throw new Error(error.message);

@@ -23,6 +23,11 @@ export default function Home() {
   const connecting = status === 'connecting';
   const connectedName = equipment.items.find((item) => item.bleDeviceId === connectedDeviceId)?.name ?? DEVICE_NAME;
   const firstPairedId = equipment.items.find((item) => item.bleDeviceId)?.bleDeviceId ?? undefined;
+  // While connected to a module no equipment uses yet, unpaired rows can be paired with it.
+  const pairableId =
+    connected && connectedDeviceId && !equipment.items.some((item) => item.bleDeviceId === connectedDeviceId)
+      ? connectedDeviceId
+      : null;
 
   const removeItem = (item: Equipment) => {
     confirmAction('Remove equipment', `Remove ${item.name} from your equipment?`, 'Remove', () => {
@@ -114,12 +119,20 @@ export default function Home() {
             const deviceId = item.bleDeviceId;
             const isConnected = connected && !!deviceId && deviceId === connectedDeviceId;
             const canConnect = status === 'disconnected' && !!deviceId;
+            const canPair = !deviceId && !!pairableId;
+            const onPress = canConnect
+              ? () => connect(deviceId)
+              : canPair
+                ? () => equipment.pair(item.id, pairableId, DEVICE_NAME)
+                : undefined;
             return (
               <Pressable
                 key={item.id}
-                onPress={deviceId ? () => connect(deviceId) : undefined}
-                disabled={!canConnect}
-                accessibilityLabel={canConnect ? `Connect to ${item.name}` : item.name}>
+                onPress={onPress}
+                disabled={!onPress}
+                accessibilityLabel={
+                  canConnect ? `Connect to ${item.name}` : canPair ? `Pair ${item.name} with ${DEVICE_NAME}` : item.name
+                }>
                 <Card style={styles.row}>
                   <IconTile name="truck" size={46} />
                   <View style={{ flex: 1 }}>
@@ -129,7 +142,19 @@ export default function Home() {
                       {deviceId ? ' · Bluetooth' : ''}
                     </Text>
                   </View>
-                  <Pill label={isConnected ? 'Connected' : canConnect ? 'Connect' : deviceId ? 'Offline' : 'Not paired'} />
+                  <Pill
+                    label={
+                      isConnected
+                        ? 'Connected'
+                        : canConnect
+                          ? 'Connect'
+                          : canPair
+                            ? 'Pair'
+                            : deviceId
+                              ? 'Offline'
+                              : 'Not paired'
+                    }
+                  />
                   <Pressable
                     onPress={() => removeItem(item)}
                     accessibilityRole="button"

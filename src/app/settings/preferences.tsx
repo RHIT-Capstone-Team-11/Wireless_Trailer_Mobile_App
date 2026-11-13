@@ -34,7 +34,7 @@ export default function AppSettings() {
       <Text style={[type.heading, { marginTop: 32, marginBottom: 12 }]}>About</Text>
       <Card>
         <InfoRow label="Version" value={Constants.expoConfig?.version ?? '1.0.0'} />
-        <InfoRow label="Trailer name" value={DEVICE_NAME} last />
+        <InfoRow label="In-cab module" value={DEVICE_NAME} last />
       </Card>
     </FormScreen>
   );
