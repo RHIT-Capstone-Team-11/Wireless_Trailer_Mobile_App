@@ -1,5 +1,22 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Current direction — read before any task
+
+The app is being rebuilt around the real Wire[Less] hardware. **Before starting any task, read
+[`docs/HANDOFF.md`](docs/HANDOFF.md)** (the plan: problem, decisions D1–D33, keep/change/add/remove,
+milestones M0–M9) and the parts of [`docs/app_protocol.md`](docs/app_protocol.md) the task touches
+(the exact Bluetooth format between the app and the ICM).
+
+- The model is **company → trailers (one ICM each) → lamps (OTMs, stored on the ICM)**. The older
+  "equipment" (truck + trailer) model is being replaced.
+- `docs/app_protocol.md` is a copy; the firmware repo
+  (`RHIT-Capstone-Team-11/Wireless_Trailer`, `docs/app_protocol.md`) is the source of truth.
+  **Never change the protocol from the app side.** If it seems wrong or incomplete, stop and tell the
+  developer to ask the firmware team.
+- Until the ICM firmware has Bluetooth, build and test against the mock ICM (HANDOFF section 9.1).
+- Find the milestone a task belongs to (HANDOFF section 12) and follow the sections it references. Ask
+  before deviating from the plan.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
