@@ -1,7 +1,18 @@
 import { PermissionsAndroid, Platform, TurboModuleRegistry } from 'react-native';
 import type { BleState, Peripheral } from 'react-native-ble-manager';
 
-import { CONNECT_TIMEOUT_MS, DEVICE_NAME, SCAN_SECONDS, SERVICE_UUIDS } from './config';
+import {
+  COMMAND_UUID,
+  CONNECT_TIMEOUT_MS,
+  DEVICE_NAME,
+  EVENTS_UUID,
+  MAX_COMMAND_BYTES,
+  REQUESTED_MTU,
+  SCAN_SECONDS,
+  SCAN_SERVICE_UUIDS,
+  SERVICE_UUID,
+} from './config';
+import { createLineReader, encodeUtf8 } from './protocol';
 
 type BleLibrary = typeof import('react-native-ble-manager');
 type BleManager = BleLibrary['default'];
@@ -91,7 +102,7 @@ function scanForTrailer({ default: manager, BleScanMode }: BleLibrary, isTarget:
     });
 
     manager
-      .scan({ serviceUUIDs: SERVICE_UUIDS, seconds: SCAN_SECONDS, scanMode: BleScanMode.LowLatency })
+      .scan({ serviceUUIDs: SCAN_SERVICE_UUIDS, seconds: SCAN_SECONDS, scanMode: BleScanMode.LowLatency })
       .catch((e) => finish(() => reject(e)));
   });
 }
@@ -102,7 +113,7 @@ async function connectWithTimeout(manager: BleManager, id: string) {
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`Timed out connecting to ${DEVICE_NAME}. Try again.`)), CONNECT_TIMEOUT_MS);
   });
-  const connection = manager.connect(id).then(() => manager.retrieveServices(id, SERVICE_UUIDS));
+  const connection = manager.connect(id).then(() => manager.retrieveServices(id, [SERVICE_UUID]));
 
   try {
     await Promise.race([connection, timeout]);
@@ -136,7 +147,7 @@ export async function scanForTrailers(
   };
 
   // A device that is already connected stops advertising, so the scan alone wouldn't find it.
-  const connected = await manager.getConnectedPeripherals(SERVICE_UUIDS);
+  const connected = await manager.getConnectedPeripherals(SCAN_SERVICE_UUIDS);
   connected.forEach(report);
 
   let stopped = false;
@@ -152,7 +163,7 @@ export async function scanForTrailers(
   const subscription = manager.onDiscoverPeripheral(report);
 
   try {
-    await manager.scan({ serviceUUIDs: SERVICE_UUIDS, seconds: SCAN_SECONDS, scanMode: BleScanMode.LowLatency });
+    await manager.scan({ serviceUUIDs: SCAN_SERVICE_UUIDS, seconds: SCAN_SECONDS, scanMode: BleScanMode.LowLatency });
   } catch (e) {
     stop();
     throw e;
@@ -160,13 +171,55 @@ export async function scanForTrailers(
   return stop;
 }
 
-export type TrailerConnection = { deviceId: string; disconnect: () => void };
+const sameUuid = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Connects to the trailer with this `deviceId`, or to the first trailer found if there isn't one.
- * `onLost` fires if the link drops any way other than calling `disconnect`.
+ * Subscribes to the ICM's event lines. Resolves to a function that unsubscribes, or null when the module
+ * has no data service (firmware that predates the protocol), so the link still works for pairing.
  */
-export async function connectToTrailer(onLost: () => void, deviceId?: string): Promise<TrailerConnection> {
+async function openEvents(manager: BleManager, id: string, onLine: (line: string) => void) {
+  if (Platform.OS === 'android') {
+    // Best effort: a smaller MTU only means long lines arrive in pieces, which the line reader joins.
+    await manager.requestMTU(id, REQUESTED_MTU).catch(() => {});
+  }
+
+  const read = createLineReader(onLine);
+  const subscription = manager.onDidUpdateValueForCharacteristic(({ peripheral, characteristic, value }) => {
+    if (peripheral === id && sameUuid(characteristic, EVENTS_UUID)) read(value);
+  });
+  try {
+    await manager.startNotification(id, SERVICE_UUID, EVENTS_UUID);
+  } catch (e) {
+    console.warn('Trailer data service unavailable:', e);
+    subscription.remove();
+    return null;
+  }
+  return () => subscription.remove();
+}
+
+export type TrailerConnection = {
+  deviceId: string;
+  /** False when the module's firmware has no data service, so there's no status to show. */
+  hasData: boolean;
+  /** Sends one command line to the ICM. Rejects if it couldn't be delivered. */
+  send: (command: string) => Promise<void>;
+  disconnect: () => void;
+};
+
+export type TrailerHandlers = {
+  /** One complete line from the ICM. */
+  onLine: (line: string) => void;
+  /** Fires if the link drops any way other than calling `disconnect`. */
+  onLost: () => void;
+};
+
+export const NO_DATA_MESSAGE = "This module's firmware doesn't send trailer data yet.";
+
+/** Connects to the trailer with this `deviceId`, or to the first trailer found if there isn't one. */
+export async function connectToTrailer(
+  { onLine, onLost }: TrailerHandlers,
+  deviceId?: string,
+): Promise<TrailerConnection> {
   const isTarget = (peripheral: Peripheral) => (deviceId ? peripheral.id === deviceId : isTrailer(peripheral));
   const ble = loadBle();
   const { default: manager, BleState: states } = ble;
@@ -175,13 +228,22 @@ export async function connectToTrailer(onLost: () => void, deviceId?: string): P
   await ensureBluetoothOn(ble);
 
   // A device that is already connected stops advertising, so a scan wouldn't find it after a JS reload.
-  const connected = await manager.getConnectedPeripherals(SERVICE_UUIDS);
+  const connected = await manager.getConnectedPeripherals(SCAN_SERVICE_UUIDS);
   const { id } = connected.find(isTarget) ?? (await scanForTrailer(ble, isTarget));
   await connectWithTimeout(manager, id);
+
+  let closeEvents: (() => void) | null;
+  try {
+    closeEvents = await openEvents(manager, id, onLine);
+  } catch (e) {
+    manager.disconnect(id).catch(() => {});
+    throw e;
+  }
 
   const stopListening = () => {
     disconnected.remove();
     stateChanged.remove();
+    closeEvents?.();
   };
   const handleLost = () => {
     stopListening();
@@ -196,6 +258,13 @@ export async function connectToTrailer(onLost: () => void, deviceId?: string): P
 
   return {
     deviceId: id,
+    hasData: closeEvents !== null,
+    send: async (command) => {
+      if (!closeEvents) throw new Error(NO_DATA_MESSAGE);
+      const bytes = encodeUtf8(command);
+      if (bytes.length > MAX_COMMAND_BYTES) throw new Error('That command is too long to send.');
+      await manager.write(id, SERVICE_UUID, COMMAND_UUID, bytes, MAX_COMMAND_BYTES);
+    },
     disconnect: () => {
       stopListening();
       manager.disconnect(id).catch((e) => console.warn('Bluetooth disconnect failed:', e));

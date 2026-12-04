@@ -8,12 +8,11 @@ import { DEVICE_NAME } from '@/bluetooth/config';
 import { useBluetooth } from '@/bluetooth/connection';
 import { confirmAction } from '@/components/dialogs';
 import { Wordmark } from '@/components/Wordmark';
-import { Card, IconTile, Pill, SectionHeader, type IconName } from '@/components/ui';
+import { TrailerAlerts, TrailerStatus } from '@/components/TrailerStatus';
+import { Card, IconTile, Pill, SectionHeader } from '@/components/ui';
 import type { Equipment } from '@/equipment/api';
 import { useEquipment } from '@/equipment/useEquipment';
 import { colors, radius, type } from '@/theme';
-
-type HealthItem = { label: string; icon: IconName; ok: boolean };
 
 export default function Home() {
   const { user } = useSession();
@@ -22,25 +21,19 @@ export default function Home() {
   const connected = status === 'connected';
   const connecting = status === 'connecting';
   const connectedName = equipment.items.find((item) => item.bleDeviceId === connectedDeviceId)?.name ?? DEVICE_NAME;
-  const firstPairedId = equipment.items.find((item) => item.bleDeviceId)?.bleDeviceId ?? undefined;
-  // While connected to a module no equipment uses yet, unpaired rows can be paired with it.
-  const pairableId =
+  const firstLinkedId = equipment.items.find((item) => item.bleDeviceId)?.bleDeviceId ?? undefined;
+  // While connected to a module no trailer uses yet, trailers without a module can be linked to it.
+  const linkableId =
     connected && connectedDeviceId && !equipment.items.some((item) => item.bleDeviceId === connectedDeviceId)
       ? connectedDeviceId
       : null;
 
   const removeItem = (item: Equipment) => {
-    confirmAction('Remove equipment', `Remove ${item.name} from your equipment?`, 'Remove', () => {
+    confirmAction('Remove trailer', `Remove ${item.name} from your trailers?`, 'Remove', () => {
       if (item.bleDeviceId && item.bleDeviceId === connectedDeviceId) disconnect();
       equipment.remove(item.id);
     });
   };
-
-  const health: HealthItem[] = [
-    { label: 'Running lights', icon: 'shield', ok: true },
-    { label: 'Trailer/Truck connection', icon: 'wifi', ok: false },
-  ];
-  const needsAttention = health.filter((h) => !h.ok).length;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -69,11 +62,11 @@ export default function Home() {
             {connected
               ? `Connected to ${connectedName}`
               : connecting
-                ? 'Looking for your trailer…'
+                ? 'Looking for your in-cab module…'
                 : (error ?? 'No device connected')}
           </Text>
           <Pressable
-            onPress={connected ? disconnect : () => connect(firstPairedId)}
+            onPress={connected ? disconnect : () => connect(firstLinkedId)}
             disabled={connecting}
             accessibilityState={{ busy: connecting, disabled: connecting }}
             style={({ pressed }) => [styles.connectButton, (pressed || connecting) && { opacity: 0.85 }]}>
@@ -88,14 +81,16 @@ export default function Home() {
           </Pressable>
         </View>
 
+        <TrailerAlerts />
+
         <SectionHeader
           eyebrow="Connections"
-          title="Your equipment"
+          title="Your trailers"
           right={
             <Pressable
               onPress={() => router.push('/add-equipment')}
               accessibilityRole="button"
-              accessibilityLabel="Add equipment"
+              accessibilityLabel="Add a trailer"
               hitSlop={8}>
               <Text style={styles.addText}>+ Add</Text>
             </Pressable>
@@ -110,8 +105,8 @@ export default function Home() {
         )}
         {!equipment.isLoading && !equipment.error && equipment.items.length === 0 && (
           <Card style={styles.empty}>
-            <Text style={styles.rowTitle}>No equipment yet</Text>
-            <Text style={type.caption}>Tap + Add to set up your truck and trailer.</Text>
+            <Text style={styles.rowTitle}>No trailers yet</Text>
+            <Text style={type.caption}>Tap + Add to set up a trailer and its in-cab module.</Text>
           </Card>
         )}
         <View style={{ gap: 12 }}>
@@ -119,11 +114,11 @@ export default function Home() {
             const deviceId = item.bleDeviceId;
             const isConnected = connected && !!deviceId && deviceId === connectedDeviceId;
             const canConnect = status === 'disconnected' && !!deviceId;
-            const canPair = !deviceId && !!pairableId;
+            const canLink = !deviceId && !!linkableId;
             const onPress = canConnect
               ? () => connect(deviceId)
-              : canPair
-                ? () => equipment.pair(item.id, pairableId, DEVICE_NAME)
+              : canLink
+                ? () => equipment.link(item.id, linkableId, DEVICE_NAME)
                 : undefined;
             return (
               <Pressable
@@ -131,15 +126,18 @@ export default function Home() {
                 onPress={onPress}
                 disabled={!onPress}
                 accessibilityLabel={
-                  canConnect ? `Connect to ${item.name}` : canPair ? `Pair ${item.name} with ${DEVICE_NAME}` : item.name
+                  canConnect ? `Connect to ${item.name}` : canLink ? `Link ${item.name} to ${DEVICE_NAME}` : item.name
                 }>
                 <Card style={styles.row}>
                   <IconTile name="truck" size={46} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{item.name}</Text>
                     <Text style={type.caption}>
-                      {item.truckName} + {item.trailerName}
-                      {deviceId ? ' · Bluetooth' : ''}
+                      {deviceId
+                        ? `In-cab module ending ${deviceId.slice(-5)}`
+                        : canLink
+                          ? 'Tap to link the connected in-cab module'
+                          : 'No in-cab module linked'}
                     </Text>
                   </View>
                   <Pill
@@ -148,11 +146,11 @@ export default function Home() {
                         ? 'Connected'
                         : canConnect
                           ? 'Connect'
-                          : canPair
-                            ? 'Pair'
+                          : canLink
+                            ? 'Link'
                             : deviceId
                               ? 'Offline'
-                              : 'Not paired'
+                              : 'No module'
                     }
                   />
                   <Pressable
@@ -168,24 +166,7 @@ export default function Home() {
           })}
         </View>
 
-        <SectionHeader
-          eyebrow="Health"
-          title="System status"
-          right={needsAttention > 0 ? <Pill label={`${needsAttention} needs attention`} /> : undefined}
-        />
-        <View style={{ gap: 12 }}>
-          {health.map((item) => (
-            <Card key={item.label} style={styles.row}>
-              <IconTile name={item.icon} size={34} />
-              <View style={{ flex: 1 }}>
-                <Text style={type.caption}>{item.label}</Text>
-                <Text style={[styles.rowStatus, !item.ok && { color: colors.amberText }]}>
-                  {item.ok ? 'Healthy' : 'Needs attention'}
-                </Text>
-              </View>
-            </Card>
-          ))}
-        </View>
+        <TrailerStatus />
       </ScrollView>
     </SafeAreaView>
   );
@@ -248,5 +229,4 @@ const styles = StyleSheet.create({
   listError: { fontSize: 13, color: colors.danger },
   retryText: { fontSize: 13, fontWeight: '700', color: colors.text, marginTop: 4 },
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 3 },
-  rowStatus: { fontSize: 14, fontWeight: '700', color: colors.text, marginTop: 2 },
 });

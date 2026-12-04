@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
-import { deleteEquipment, listEquipment, pairEquipment, type Equipment } from './api';
+import { deleteEquipment, listEquipment, linkModule, type Equipment } from './api';
 
 function messageFrom(e: unknown) {
   return e instanceof Error ? e.message : 'Something went wrong. Try again.';
@@ -40,9 +40,9 @@ export function useEquipment() {
     }
   }, []);
 
-  const pair = useCallback(async (id: string, bleDeviceId: string, bleDeviceName: string) => {
+  const link = useCallback(async (id: string, bleDeviceId: string, bleDeviceName: string) => {
     try {
-      await pairEquipment(id, bleDeviceId, bleDeviceName);
+      await linkModule(id, bleDeviceId, bleDeviceName);
       setItems((current) => current.map((item) => (item.id === id ? { ...item, bleDeviceId, bleDeviceName } : item)));
       setError(null);
     } catch (e) {
@@ -50,5 +50,5 @@ export function useEquipment() {
     }
   }, []);
 
-  return { items, isLoading, error, refresh, remove, pair };
+  return { items, isLoading, error, refresh, remove, link };
 }

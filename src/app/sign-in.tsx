@@ -60,7 +60,7 @@ export default function SignIn() {
             <Text style={type.eyebrow}>Wireless trailer system</Text>
             <Wordmark size={40} style={{ marginTop: 6 }} />
             <Text style={[type.caption, { marginTop: 10, fontSize: 15 }]}>
-              {isSignUp ? 'Create an account' : 'Sign in'} to connect and monitor your truck and trailer.
+              {isSignUp ? 'Create an account' : 'Sign in'} to connect and monitor your trailers.
             </Text>
           </View>
 

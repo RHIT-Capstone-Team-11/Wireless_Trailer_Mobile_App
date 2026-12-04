@@ -14,8 +14,6 @@ type ScanStatus = 'idle' | 'scanning' | 'finished';
 
 export default function AddEquipment() {
   const [name, setName] = useState('');
-  const [truckName, setTruckName] = useState('');
-  const [trailerName, setTrailerName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -58,14 +56,14 @@ export default function AddEquipment() {
       console.warn('Bluetooth scan failed:', e);
       setScanStatus('idle');
       // The library rejects with raw strings and objects, which aren't fit to show.
-      setScanError(e instanceof Error ? e.message : "Couldn't scan for trailers. Try again.");
+      setScanError(e instanceof Error ? e.message : "Couldn't scan for the in-cab module. Try again.");
     }
   };
 
   const onSave = async () => {
-    const values = { name: name.trim(), truckName: truckName.trim(), trailerName: trailerName.trim() };
-    if (!values.name || !values.truckName || !values.trailerName) {
-      setError('Enter a name, truck and trailer.');
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Enter a name for the trailer.');
       return;
     }
 
@@ -73,49 +71,52 @@ export default function AddEquipment() {
     setError(null);
     try {
       await addEquipment({
-        ...values,
+        name: trimmed,
         bleDeviceId: selected?.id ?? null,
         bleDeviceName: selected?.name ?? null,
       });
       router.back();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save your equipment. Try again.");
+      setError(e instanceof Error ? e.message : "Couldn't save your trailer. Try again.");
       setSaving(false);
     }
   };
 
   const scanning = scanStatus === 'scanning';
-  const nameFieldProps = { maxLength: MAX_NAME_LENGTH, autoCapitalize: 'words', returnKeyType: 'next' } as const;
 
   return (
     <FormScreen>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={type.eyebrow}>Connections</Text>
-          <Text style={[type.title, { marginTop: 4 }]}>Add equipment</Text>
+          <Text style={[type.title, { marginTop: 4 }]}>Add a trailer</Text>
         </View>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
           <Feather name="x" size={24} color={colors.text} />
         </Pressable>
       </View>
 
-      <TextField label="Name" value={name} onChangeText={setName} placeholder="Truck/Trailer 1" {...nameFieldProps} />
-      <TextField label="Truck" value={truckName} onChangeText={setTruckName} placeholder="Truck 1" {...nameFieldProps} />
       <TextField
-        label="Trailer"
-        value={trailerName}
-        onChangeText={setTrailerName}
+        label="Trailer name"
+        value={name}
+        onChangeText={setName}
         placeholder="Trailer 1"
-        {...nameFieldProps}
+        maxLength={MAX_NAME_LENGTH}
+        autoCapitalize="words"
+        returnKeyType="done"
       />
+      <Text style={[type.caption, { marginTop: -4 }]}>
+        The in-cab module moves with this trailer, so it works with whichever truck is towing it.
+      </Text>
 
-      <Text style={[type.heading, { marginTop: 12 }]}>Pair a trailer</Text>
+      <Text style={[type.heading, { marginTop: 24 }]}>Link the in-cab module</Text>
       <Text style={[type.caption, { marginTop: 4, marginBottom: 14 }]}>
-        Optional. Power on the trailer and stay nearby, then scan for it.
+        Optional. Plug the in-cab module into the truck, press its pairing button, and stay nearby. Then scan for
+        it.
       </Text>
 
       <Button
-        label={scanning ? 'Scanning…' : 'Scan for trailers'}
+        label={scanning ? 'Scanning…' : 'Scan for in-cab module'}
         icon="bluetooth"
         variant="secondary"
         onPress={startScan}
@@ -125,7 +126,8 @@ export default function AddEquipment() {
       {scanError && <Text style={styles.scanError}>{scanError}</Text>}
       {scanStatus === 'finished' && found.length === 0 && (
         <Text style={[type.caption, { marginTop: 12 }]}>
-          No trailers found. Make sure yours is powered on and nearby, then scan again.
+          No in-cab module found. Make sure it&apos;s plugged in and nearby, press its pairing button, then scan
+          again.
         </Text>
       )}
 
@@ -151,7 +153,7 @@ export default function AddEquipment() {
 
       <View style={{ marginTop: 28 }}>
         <FormStatus error={error} />
-        <Button label={selected ? 'Save and pair' : 'Save'} onPress={onSave} busy={saving} />
+        <Button label={selected ? 'Save and link' : 'Save'} onPress={onSave} busy={saving} />
       </View>
     </FormScreen>
   );

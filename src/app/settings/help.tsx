@@ -10,16 +10,22 @@ const SUPPORT_URL = 'https://github.com/RHIT-Capstone-Team-11/Wireless_Trailer_M
 
 const FAQ = [
   {
-    question: 'How do I add my truck and trailer?',
-    answer: 'On Home, tap + Add. Enter a name, your truck and your trailer, then scan to pair the trailer if it is nearby.',
+    question: 'How do I add a trailer?',
+    answer:
+      "On Home, tap + Add and name the trailer. To link its in-cab module, plug the module into the truck, press the module's pairing button, then scan.",
+  },
+  {
+    question: 'What happens when the trailer moves to another truck?',
+    answer:
+      'Nothing to change in the app. The in-cab module travels with its trailer: plug it into the new truck and it connects to the trailer lamps on its own.',
   },
   {
     question: 'How do I connect to my trailer?',
-    answer: 'Power on the trailer and stay close to it, then tap Connect on Home, or tap the paired equipment.',
+    answer: 'With the in-cab module plugged in and powered, stay close to it, then tap Connect on Home or tap the trailer.',
   },
   {
     question: "Why can't the app find my trailer?",
-    answer: `Check that Bluetooth is on, that Wire[Less] is allowed to use it in App settings, and that the trailer is powered on and nearby. The app looks for a device named ${DEVICE_NAME}.`,
+    answer: `Check that Bluetooth is on, that Wire[Less] is allowed to use it in App settings, and that the in-cab module is plugged in and nearby. The app looks for a device named ${DEVICE_NAME}. A new phone also needs the module's pairing button pressed once.`,
   },
   {
     question: 'Who can see my information?',
