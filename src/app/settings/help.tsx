@@ -1,6 +1,5 @@
 import { Linking, Text, View } from 'react-native';
 
-import { DEVICE_NAME } from '@/bluetooth/config';
 import { showMessage } from '@/components/dialogs';
 import { Button, Card, FormScreen, ScreenHeader } from '@/components/ui';
 import { colors, type } from '@/theme';
@@ -12,7 +11,7 @@ const FAQ = [
   {
     question: 'How do I add a trailer?',
     answer:
-      "On Home, tap + Add and name the trailer. To link its in-cab module, plug the module into the truck, press the module's pairing button, then scan.",
+      "On Home, tap + Add (or Switch, then Add a trailer, if you already have one) and name the trailer. To link its in-cab module, plug the module into the truck, press the module's pairing button, then scan.",
   },
   {
     question: 'What happens when the trailer moves to another truck?',
@@ -21,11 +20,12 @@ const FAQ = [
   },
   {
     question: 'How do I connect to my trailer?',
-    answer: 'With the in-cab module plugged in and powered, stay close to it, then tap Connect on Home or tap the trailer.',
+    answer: 'With the in-cab module plugged in and powered, stay close to it, then tap Connect on Home. To use a different trailer, tap Switch and pick it.',
   },
   {
     question: "Why can't the app find my trailer?",
-    answer: `Check that Bluetooth is on, that Wire[Less] is allowed to use it in App settings, and that the in-cab module is plugged in and nearby. The app looks for a device named ${DEVICE_NAME}. A new phone also needs the module's pairing button pressed once.`,
+    answer:
+      "Check that Bluetooth is on, that Wire[Less] is allowed to use it in App settings, and that the in-cab module is plugged in and nearby. A trailer connected to another phone doesn't show up until that phone disconnects. A new phone also needs the button on the in-cab module pressed once.",
   },
   {
     question: 'Who can see my information?',

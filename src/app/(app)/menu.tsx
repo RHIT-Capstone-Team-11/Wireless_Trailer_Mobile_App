@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
@@ -8,16 +7,10 @@ import Feather from '@expo/vector-icons/Feather';
 import { initials, useSession } from '@/auth/session';
 import { confirmAction, showMessage } from '@/components/dialogs';
 import { Button, Card, IconTile, type IconName } from '@/components/ui';
+import { unreadCount, useNotificationHistory } from '@/notifications/history';
 import { colors, radius, type } from '@/theme';
 
-type MenuItem = { label: string; detail?: string; icon: IconName; href: Href };
-
-const PROFILE: MenuItem = {
-  label: 'Personal information',
-  detail: 'Name, email, phone',
-  icon: 'user',
-  href: '/settings/profile',
-};
+type MenuItem = { label: string; detail?: string; icon: IconName; href: Href; badge?: number };
 
 const ITEMS: MenuItem[] = [
   { label: 'App settings', detail: 'Preferences and permissions', icon: 'settings', href: '/settings/preferences' },
@@ -26,20 +19,14 @@ const ITEMS: MenuItem[] = [
 ];
 
 export default function Menu() {
-  const { user, signOut, updateProfile } = useSession();
-  const savedNotifications = user?.notificationsEnabled ?? true;
-  const [notifications, setNotifications] = useState(savedNotifications);
-
-  // Follows the saved value when it changes, such as after an update from another device.
-  useEffect(() => setNotifications(savedNotifications), [savedNotifications]);
-
-  const toggleNotifications = async (value: boolean) => {
-    setNotifications(value);
-    const error = await updateProfile({ notificationsEnabled: value });
-    if (error) {
-      setNotifications(!value);
-      showMessage("Couldn't save your notification setting", error);
-    }
+  const { user, signOut } = useSession();
+  const unread = unreadCount(useNotificationHistory(user?.email));
+  const notifications: MenuItem = {
+    label: 'Notifications',
+    detail: 'Trailer alerts and connection history',
+    icon: 'bell',
+    href: '/settings/notifications',
+    badge: unread,
   };
 
   const logOut = async () => {
@@ -56,7 +43,7 @@ export default function Menu() {
         <Text style={[type.title, { marginTop: 4, marginBottom: 20 }]}>Menu</Text>
 
         <Pressable
-          onPress={() => router.push(PROFILE.href)}
+          onPress={() => router.push('/settings/profile')}
           accessibilityRole="button"
           accessibilityLabel="Edit personal information"
           style={({ pressed }) => [styles.profile, pressed && { opacity: 0.9 }]}>
@@ -75,21 +62,7 @@ export default function Menu() {
         </Pressable>
 
         <Card style={{ marginTop: 20, overflow: 'hidden' }}>
-          <Row item={PROFILE} />
-          <View style={styles.row}>
-            <IconTile name="bell" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Notifications</Text>
-              <Text style={type.caption}>Alerts and updates</Text>
-            </View>
-            <Switch
-              value={notifications}
-              onValueChange={toggleNotifications}
-              accessibilityLabel="Notifications"
-              trackColor={{ true: colors.ink, false: colors.border }}
-              thumbColor={colors.surface}
-            />
-          </View>
+          <Row item={notifications} />
           {ITEMS.map((item) => (
             <Row key={item.label} item={item} />
           ))}
@@ -108,12 +81,18 @@ function Row({ item }: { item: MenuItem }) {
     <Pressable
       onPress={() => router.push(item.href)}
       accessibilityRole="button"
+      accessibilityLabel={item.badge ? `${item.label}, ${item.badge} new` : item.label}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.background }]}>
       <IconTile name={item.icon} />
       <View style={{ flex: 1 }}>
         <Text style={styles.rowTitle}>{item.label}</Text>
         {item.detail && <Text style={type.caption}>{item.detail}</Text>}
       </View>
+      {!!item.badge && (
+        <View style={styles.badge} accessibilityLabel={`${item.badge} new`}>
+          <Text style={styles.badgeText}>{item.badge > 99 ? '99+' : item.badge}</Text>
+        </View>
+      )}
       <Feather name="chevron-right" size={18} color={colors.textMuted} />
     </Pressable>
   );
@@ -160,6 +139,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: colors.amber,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { fontSize: 12, fontWeight: '800', color: colors.ink },
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   version: { textAlign: 'center', marginTop: 20, fontSize: 12, color: colors.textMuted },
 });

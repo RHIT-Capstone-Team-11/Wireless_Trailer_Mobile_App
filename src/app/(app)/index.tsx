@@ -1,14 +1,14 @@
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 
 import { initials, useSession } from '@/auth/session';
-import { DEVICE_NAME } from '@/bluetooth/config';
 import { useBluetooth } from '@/bluetooth/connection';
 import { confirmAction } from '@/components/dialogs';
 import { Wordmark } from '@/components/Wordmark';
-import { TrailerAlerts, TrailerStatus } from '@/components/TrailerStatus';
+import { TrailerFaults, TrailerStatus } from '@/components/TrailerStatus';
 import { Card, IconTile, Pill, SectionHeader } from '@/components/ui';
 import type { Equipment } from '@/equipment/api';
 import { useEquipment } from '@/equipment/useEquipment';
@@ -16,21 +16,54 @@ import { colors, radius, type } from '@/theme';
 
 export default function Home() {
   const { user } = useSession();
-  const { status, error, connectedDeviceId, connect, disconnect } = useBluetooth();
+  const { status, error, icm, connect, disconnect } = useBluetooth();
   const equipment = useEquipment();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const connectedDeviceId = icm?.id ?? null;
+  // An outdated ICM is still connected (for its update), so it can be disconnected too.
+  const linkUp = status === 'connected' || status === 'icm-outdated';
   const connected = status === 'connected';
   const connecting = status === 'connecting';
-  const connectedName = equipment.items.find((item) => item.bleDeviceId === connectedDeviceId)?.name ?? DEVICE_NAME;
-  const firstLinkedId = equipment.items.find((item) => item.bleDeviceId)?.bleDeviceId ?? undefined;
+  const connectedItem = equipment.items.find((item) => !!connectedDeviceId && item.bleDeviceId === connectedDeviceId);
+  // Home shows one trailer: the connected one, or else the one picked, so the lamps below are always its own.
+  const shown =
+    connectedItem ??
+    equipment.items.find((item) => item.id === selectedId) ??
+    equipment.items.find((item) => item.bleDeviceId) ??
+    equipment.items[0] ??
+    null;
+  const others = equipment.items.filter((item) => item.id !== shown?.id);
+  const connectedName = connectedItem?.name ?? icm?.name ?? 'your trailer';
+  const cardName = linkUp ? connectedName : (shown?.name ?? null);
+  // Under the status line only when there's something to say; lamps and faults are shown elsewhere.
+  const cardDetail =
+    status === 'icm-outdated' ? error : connecting ? 'Looking for the in-cab module…' : connected ? null : error;
   // While connected to a module no trailer uses yet, trailers without a module can be linked to it.
-  const linkableId =
-    connected && connectedDeviceId && !equipment.items.some((item) => item.bleDeviceId === connectedDeviceId)
-      ? connectedDeviceId
-      : null;
+  const linkableId = connected && connectedDeviceId && !connectedItem ? connectedDeviceId : null;
+
+  const connectTo = (item: Equipment | null) => {
+    // Keeps showing this trailer while connecting and after the link drops.
+    if (item) setSelectedId(item.id);
+    connect(item?.bleDeviceId ?? undefined);
+  };
+
+  const switchTo = (item: Equipment) => {
+    setSwitcherOpen(false);
+    setSelectedId(item.id);
+    if (item.bleDeviceId) {
+      if (linkUp) disconnect();
+      connectTo(item);
+    } else if (!linkUp || connectedItem) {
+      // Nothing to connect to. Drop the other trailer so its lamps and errors aren't shown under this one;
+      // a module no trailer uses stays connected, so this trailer can be linked to it.
+      disconnect();
+    }
+  };
 
   const removeItem = (item: Equipment) => {
     confirmAction('Remove trailer', `Remove ${item.name} from your trailers?`, 'Remove', () => {
-      if (item.bleDeviceId && item.bleDeviceId === connectedDeviceId) disconnect();
+      if (item.id === connectedItem?.id) disconnect();
       equipment.remove(item.id);
     });
   };
@@ -43,30 +76,38 @@ export default function Home() {
           <Pressable onPress={() => router.navigate('/menu')} accessibilityLabel="Open account menu">
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initials(user?.name ?? '')}</Text>
-              <View style={styles.onlineDot} />
             </View>
           </Pressable>
         </View>
 
+        <TrailerFaults />
+
         <View style={styles.statusCard}>
           <View style={styles.statusTop}>
-            <View style={styles.statusChip}>
-              <View style={[styles.chipDot, { backgroundColor: connected ? colors.amber : colors.textMuted }]} />
-              <Text style={styles.chipText}>
-                {connected ? 'Connected' : connecting ? 'Connecting' : 'Disconnected'}
+            <View style={styles.statusLine}>
+              <Text style={styles.statusWord}>
+                {connected
+                  ? 'Connected'
+                  : status === 'icm-outdated'
+                    ? 'Update needed'
+                    : connecting
+                      ? 'Connecting'
+                      : 'Disconnected'}
               </Text>
+              {cardName && (
+                <>
+                  <View style={[styles.chipDot, { backgroundColor: linkUp ? colors.amber : colors.textMuted }]} />
+                  <Text style={styles.statusName} numberOfLines={1}>
+                    {cardName}
+                  </Text>
+                </>
+              )}
             </View>
             <Feather name="bluetooth" size={22} color={colors.textOnInk} />
           </View>
-          <Text style={styles.statusDetail}>
-            {connected
-              ? `Connected to ${connectedName}`
-              : connecting
-                ? 'Looking for your in-cab module…'
-                : (error ?? 'No device connected')}
-          </Text>
+          {cardDetail && <Text style={styles.statusDetail}>{cardDetail}</Text>}
           <Pressable
-            onPress={connected ? disconnect : () => connect(firstLinkedId)}
+            onPress={linkUp ? disconnect : () => connectTo(shown)}
             disabled={connecting}
             accessibilityState={{ busy: connecting, disabled: connecting }}
             style={({ pressed }) => [styles.connectButton, (pressed || connecting) && { opacity: 0.85 }]}>
@@ -76,26 +117,67 @@ export default function Home() {
               <Feather name="wifi" size={16} color={colors.ink} />
             )}
             <Text style={styles.connectText}>
-              {connected ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect'}
+              {linkUp ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect'}
             </Text>
           </Pressable>
         </View>
 
-        <TrailerAlerts />
-
         <SectionHeader
           eyebrow="Connections"
-          title="Your trailers"
+          title="Your trailer"
           right={
-            <Pressable
-              onPress={() => router.push('/add-equipment')}
-              accessibilityRole="button"
-              accessibilityLabel="Add a trailer"
-              hitSlop={8}>
-              <Text style={styles.addText}>+ Add</Text>
-            </Pressable>
+            shown ? (
+              <Pressable
+                onPress={() => setSwitcherOpen((open) => !open)}
+                accessibilityRole="button"
+                accessibilityLabel="Switch trailer"
+                accessibilityState={{ expanded: switcherOpen }}
+                hitSlop={8}
+                style={styles.switchButton}>
+                <Text style={styles.addText}>Switch</Text>
+                <Feather name={switcherOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.text} />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => router.push('/add-equipment')}
+                accessibilityRole="button"
+                accessibilityLabel="Add a trailer"
+                hitSlop={8}>
+                <Text style={styles.addText}>+ Add</Text>
+              </Pressable>
+            )
           }
         />
+        {shown && switcherOpen && (
+          <Card style={styles.switcher}>
+            {others.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => switchTo(item)}
+                disabled={connecting}
+                accessibilityRole="button"
+                accessibilityLabel={item.bleDeviceId ? `Switch to and connect ${item.name}` : `Switch to ${item.name}`}
+                accessibilityState={{ disabled: connecting }}
+                style={({ pressed }) => [styles.option, (pressed || connecting) && { opacity: 0.6 }]}>
+                <Feather name="truck" size={18} color={colors.text} />
+                <Text style={styles.optionText} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={type.caption}>{item.bleDeviceId ? 'Connect' : 'No module'}</Text>
+              </Pressable>
+            ))}
+            <Pressable
+              onPress={() => {
+                setSwitcherOpen(false);
+                router.push('/add-equipment');
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.option, styles.lastOption, pressed && { opacity: 0.6 }]}>
+              <Feather name="plus" size={18} color={colors.text} />
+              <Text style={styles.optionText}>Add a trailer</Text>
+            </Pressable>
+          </Card>
+        )}
         {equipment.isLoading && <ActivityIndicator color={colors.amber} style={{ marginVertical: 16 }} />}
         {equipment.error && (
           <Pressable onPress={equipment.refresh} accessibilityRole="button" style={{ marginBottom: 12 }}>
@@ -109,16 +191,16 @@ export default function Home() {
             <Text style={type.caption}>Tap + Add to set up a trailer and its in-cab module.</Text>
           </Card>
         )}
-        <View style={{ gap: 12 }}>
-          {equipment.items.map((item) => {
+        <View>
+          {[shown].filter((item) => item !== null).map((item) => {
             const deviceId = item.bleDeviceId;
             const isConnected = connected && !!deviceId && deviceId === connectedDeviceId;
             const canConnect = status === 'disconnected' && !!deviceId;
             const canLink = !deviceId && !!linkableId;
             const onPress = canConnect
-              ? () => connect(deviceId)
+              ? () => connectTo(item)
               : canLink
-                ? () => equipment.link(item.id, linkableId, DEVICE_NAME)
+                ? () => equipment.link(item.id, linkableId, icm?.name ?? 'In-cab module')
                 : undefined;
             return (
               <Pressable
@@ -126,7 +208,7 @@ export default function Home() {
                 onPress={onPress}
                 disabled={!onPress}
                 accessibilityLabel={
-                  canConnect ? `Connect to ${item.name}` : canLink ? `Link ${item.name} to ${DEVICE_NAME}` : item.name
+                  canConnect ? `Connect to ${item.name}` : canLink ? `Link ${item.name} to ${icm?.name ?? 'the connected in-cab module'}` : item.name
                 }>
                 <Card style={styles.row}>
                   <IconTile name="truck" size={46} />
@@ -166,7 +248,7 @@ export default function Home() {
           })}
         </View>
 
-        <TrailerStatus />
+        <TrailerStatus trailerName={linkUp ? connectedName : (shown?.name ?? null)} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -185,33 +267,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { color: colors.textOnInk, fontWeight: '700', fontSize: 15 },
-  onlineDot: {
-    position: 'absolute',
-    right: -3,
-    bottom: -3,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: colors.success,
-    borderWidth: 2,
-    borderColor: colors.background,
-  },
   statusCard: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: 16 },
   statusTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  statusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.inkSoft,
-    borderColor: '#33414C',
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
+  statusLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 12 },
+  statusWord: { color: colors.textOnInk, fontWeight: '700', fontSize: 16 },
+  statusName: { flexShrink: 1, color: colors.textOnInk, fontWeight: '700', fontSize: 16 },
   chipDot: { width: 8, height: 8, borderRadius: 4 },
-  chipText: { color: colors.textOnInk, fontWeight: '700', fontSize: 12 },
-  statusDetail: { color: colors.textOnInkMuted, marginTop: 18, fontSize: 14 },
+  statusDetail: { color: colors.textOnInkMuted, marginTop: 12, fontSize: 14 },
   connectButton: {
     marginTop: 16,
     flexDirection: 'row',
@@ -224,6 +286,30 @@ const styles = StyleSheet.create({
   },
   connectText: { fontWeight: '700', fontSize: 15, color: colors.ink },
   addText: { fontWeight: '700', fontSize: 13, color: colors.text },
+  switchButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingLeft: 14,
+    paddingRight: 10,
+    paddingVertical: 8,
+  },
+  switcher: { marginBottom: 12, overflow: 'hidden' },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  lastOption: { borderBottomWidth: 0 },
+  optionText: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
   empty: { padding: 16 },
   listError: { fontSize: 13, color: colors.danger },

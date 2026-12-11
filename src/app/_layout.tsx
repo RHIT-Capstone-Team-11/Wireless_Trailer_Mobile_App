@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { SessionProvider, useSession } from '@/auth/session';
+import { BluetoothProvider } from '@/bluetooth/connection';
 import { colors } from '@/theme';
 
 function RootNavigator() {
@@ -17,16 +18,23 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-      <Stack.Protected guard={!!user}>
-        <Stack.Screen name="(app)" />
-        <Stack.Screen name="add-equipment" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="settings" />
-      </Stack.Protected>
-      <Stack.Protected guard={!user}>
-        <Stack.Screen name="sign-in" />
-      </Stack.Protected>
-    </Stack>
+    // Wraps every screen so trailer detail, lamp setup and diagnostics share one ICM connection.
+    // Keyed by account: signing out (or in as someone else) remounts it, which drops the link.
+    <BluetoothProvider key={user?.email ?? 'signed-out'}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Protected guard={!!user}>
+          <Stack.Screen name="(app)" />
+          <Stack.Screen name="add-equipment" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="settings" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && __DEV__}>
+          <Stack.Screen name="debug-icm" />
+        </Stack.Protected>
+        <Stack.Protected guard={!user}>
+          <Stack.Screen name="sign-in" />
+        </Stack.Protected>
+      </Stack>
+    </BluetoothProvider>
   );
 }
 

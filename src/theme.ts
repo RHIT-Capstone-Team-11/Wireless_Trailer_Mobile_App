@@ -15,6 +15,13 @@ export const colors = {
   danger: '#A33A2E',
   dangerSoft: '#FBEFEC',
   dangerBorder: '#F2D3CD',
+  // Alert levels (HANDOFF section 10; starting points). Always paired with an icon and a word.
+  critical: '#B3261E',
+  criticalSoft: '#FBEDEB',
+  urgent: '#C2410C',
+  urgentSoft: '#FDF0E7',
+  info: '#475569',
+  infoSoft: '#EEF1F5',
 };
 
 export const radius = {

@@ -1,7 +1,9 @@
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import Constants from 'expo-constants';
 
-import { DEVICE_NAME } from '@/bluetooth/config';
+import { PROTOCOL_VERSION } from '@/icm/constants';
+import { setUsesSimulatedTrailer, useSimulatedTrailerSetting } from '@/lib/devSettings';
 import { showMessage } from '@/components/dialogs';
 import { Button, Card, FormScreen, ScreenHeader } from '@/components/ui';
 import { colors, type } from '@/theme';
@@ -24,7 +26,7 @@ export default function AppSettings() {
       {Platform.OS === 'web' ? (
         <Card style={{ padding: 16 }}>
           <Text style={type.caption}>
-            Your browser asks for Bluetooth access each time you connect. Manage it in your browser's site settings.
+            Your browser asks for Bluetooth access each time you connect. Manage it in your browser&apos;s site settings.
           </Text>
         </Card>
       ) : (
@@ -34,9 +36,43 @@ export default function AppSettings() {
       <Text style={[type.heading, { marginTop: 32, marginBottom: 12 }]}>About</Text>
       <Card>
         <InfoRow label="Version" value={Constants.expoConfig?.version ?? '1.0.0'} />
-        <InfoRow label="In-cab module" value={DEVICE_NAME} last />
+        <InfoRow label="In-cab module protocol" value={String(PROTOCOL_VERSION)} last />
       </Card>
+
+      {__DEV__ && <DeveloperSettings />}
     </FormScreen>
+  );
+}
+
+/** Development builds only. */
+function DeveloperSettings() {
+  const simulated = useSimulatedTrailerSetting();
+  return (
+    <>
+      <Text style={[type.heading, { marginTop: 32, marginBottom: 8 }]}>Developer</Text>
+      <Text style={[type.caption, { marginBottom: 14 }]}>
+        Simulated trailers follow the app protocol, so everything can be tested before the in-cab module has
+        Bluetooth. Takes effect the next time you connect.
+      </Text>
+      <Card>
+        <View style={styles.row}>
+          <Text style={styles.label}>Use simulated trailer</Text>
+          <Switch
+            value={simulated}
+            onValueChange={setUsesSimulatedTrailer}
+            accessibilityLabel="Use simulated trailer"
+            trackColor={{ true: colors.amber, false: colors.border }}
+          />
+        </View>
+      </Card>
+      <Button
+        label="Open ICM debug screen"
+        icon="terminal"
+        variant="secondary"
+        onPress={() => router.push('/debug-icm')}
+        style={{ marginTop: 12 }}
+      />
+    </>
   );
 }
 

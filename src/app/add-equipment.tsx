@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 
-import { scanForTrailers, type ScannedTrailer } from '@/bluetooth/manager';
+import { getConnector } from '@/icm/connector';
+import type { ScannedIcm } from '@/icm/transport';
 import { Button, Card, FormScreen, FormStatus, TextField } from '@/components/ui';
 import { addEquipment } from '@/equipment/api';
 import { colors, type } from '@/theme';
@@ -19,8 +20,8 @@ export default function AddEquipment() {
 
   const [scanStatus, setScanStatus] = useState<ScanStatus>('idle');
   const [scanError, setScanError] = useState<string | null>(null);
-  const [found, setFound] = useState<ScannedTrailer[]>([]);
-  const [selected, setSelected] = useState<ScannedTrailer | null>(null);
+  const [found, setFound] = useState<ScannedIcm[]>([]);
+  const [selected, setSelected] = useState<ScannedIcm | null>(null);
   const stopScanRef = useRef<(() => void) | null>(null);
   const isMounted = useRef(true);
 
@@ -39,9 +40,11 @@ export default function AddEquipment() {
     setFound([]);
     setSelected(null);
     try {
-      const stop = await scanForTrailers(
+      const stop = await getConnector().scan(
         (trailer) =>
-          setFound((current) => (current.some(({ id }) => id === trailer.id) ? current : [...current, trailer])),
+          setFound((current) =>
+            [...current.filter(({ id }) => id !== trailer.id), trailer].sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)),
+          ),
         () => {
           stopScanRef.current = null;
           setScanStatus('finished');
@@ -143,7 +146,9 @@ export default function AddEquipment() {
             <Card style={{ ...styles.trailerRow, ...(isSelected && styles.trailerRowSelected) }}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.trailerName}>{trailer.name}</Text>
-                <Text style={type.caption}>ID ending {trailer.id.slice(-6)}</Text>
+                <Text style={type.caption}>
+                  {trailer.serial ? `Serial ending ${trailer.serial.slice(-5)}` : 'Serial shown after connecting'}
+                </Text>
               </View>
               {isSelected && <Feather name="check-circle" size={20} color={colors.text} />}
             </Card>
