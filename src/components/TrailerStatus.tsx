@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 
 import { useBluetooth } from '@/bluetooth/connection';
@@ -8,7 +9,7 @@ import type { AlertLevel, Signal } from '@/icm/constants';
 import { alertTitle, OUTPUT_NAMES } from '@/icm/describe';
 import { sameAlert, type Alert, type AlertKey, type LampStatus, type PairedLamp } from '@/icm/messages';
 import { groupLamps, lampDisconnected, lampNeedsAttention, lampsWithoutAlert, sortAlerts, type LampGroup } from '@/icm/trailerState';
-import { Card, Pill, SectionHeader, type IconName } from '@/components/ui';
+import { Button, Card, Pill, SectionHeader, type IconName } from '@/components/ui';
 import { colors, radius, type } from '@/theme';
 
 const SIGNAL_NAMES: Record<Signal, string> = { RUN: 'Running', LEFT: 'Left', RIGHT: 'Right', BACKUP: 'Backup' };
@@ -149,6 +150,15 @@ export function TrailerStatus({ trailerName }: { trailerName: string | null }) {
     <>
       <SectionHeader eyebrow={trailerName ?? 'Health'} title="Lamps" right={badge ? <Pill label={badge} /> : undefined} />
       <View style={{ gap: 12 }}>{renderBody()}</View>
+      {connected && (
+        <Button
+          label="Set up lamps"
+          icon="plus"
+          variant="secondary"
+          onPress={() => router.push('/setup-lamps')}
+          style={{ marginTop: 12 }}
+        />
+      )}
     </>
   );
 
@@ -168,7 +178,7 @@ export function TrailerStatus({ trailerName }: { trailerName: string | null }) {
         <Pressable onPress={refresh} accessibilityRole="button" accessibilityHint="Checks the trailer again">
           <Card style={styles.notice}>
             <Text style={styles.title}>No lamps set up yet</Text>
-            <Text style={type.caption}>Lamps appear here once they&apos;re set up on this trailer.</Text>
+            <Text style={type.caption}>Tap Set up lamps to add this trailer&apos;s lamps.</Text>
           </Card>
         </Pressable>
       );

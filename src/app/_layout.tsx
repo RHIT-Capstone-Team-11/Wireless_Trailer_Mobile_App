@@ -26,6 +26,7 @@ function RootNavigator() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="add-equipment" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="setup-lamps" />
         </Stack.Protected>
         <Stack.Protected guard={!!user && __DEV__}>
           <Stack.Screen name="debug-icm" />
