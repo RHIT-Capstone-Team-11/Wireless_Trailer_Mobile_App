@@ -1,8 +1,8 @@
 // The app's one connection to an ICM, shared by every signed-in screen.
 // Runs the connection sequence (docs/app_protocol.md section 7) and keeps the trailer state current.
 //
-// Not yet: NAME (needs the cloud trailer name), uploading the lamp snapshot and alert history, and
-// connecting by serial. Those come with the trailers milestone (HANDOFF M3).
+// NAME is sent from Home, which knows the saved trailer name. Not yet: uploading the lamp snapshot and
+// alert history, and connecting by serial; those need the cloud trailer tables (HANDOFF M3).
 import {
   createContext,
   use,
@@ -19,6 +19,7 @@ import { IcmClient } from '@/icm/client';
 import { getConnector } from '@/icm/connector';
 import { PROTOCOL_VERSION, SCAN_SECONDS } from '@/icm/constants';
 import type { AlertKey, Incoming } from '@/icm/messages';
+import { saveTripTime } from '@/logs/store';
 import { applyIcmEvent, emptyTrailer, type TrailerState } from '@/icm/trailerState';
 import type { ScannedIcm } from '@/icm/transport';
 import {
@@ -192,7 +193,9 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
           return;
         }
 
-        await c.time();
+        const clock = await c.time();
+        // Lets log records (trip + seconds since power-on) be shown in real time later (protocol 10.4).
+        saveTripTime(version.serial, clock.trip, clock.uptimeS, new Date());
         const loaded = await loadTrailer(c);
         if (clientRef.current === c && loaded) {
           setStatus('connected');

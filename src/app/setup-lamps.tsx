@@ -6,9 +6,10 @@ import { router } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 
 import { useBluetooth } from '@/bluetooth/connection';
+import { SIGNAL_NAMES, SignalChips } from '@/components/SignalChips';
 import { Button, Card, FormScreen, ScreenHeader, TextField } from '@/components/ui';
 import { IcmError } from '@/icm/client';
-import { FAIL_TEXT, LABEL_MAX, MAX_LAMPS, SIGNALS, type Signal } from '@/icm/constants';
+import { FAIL_TEXT, LABEL_MAX, MAX_LAMPS, type Signal } from '@/icm/constants';
 import { filterTextInput, validateLabel, validateSignals, type Incoming, type Mac } from '@/icm/messages';
 import {
   applyPairingEvent,
@@ -16,12 +17,9 @@ import {
   lampNotice,
   lampSaved,
   startPairing,
-  toggleSignal,
   type FoundLamp,
 } from '@/icm/pairing';
-import { colors, radius, type } from '@/theme';
-
-const SIGNAL_NAMES: Record<Signal, string> = { RUN: 'Running', LEFT: 'Left', RIGHT: 'Right', BACKUP: 'Backup' };
+import { colors, type } from '@/theme';
 
 type Phase = 'starting' | 'pairing' | 'finishing' | 'ended' | 'failed';
 
@@ -286,27 +284,7 @@ function FoundRow({
             maxLength={LABEL_MAX}
             autoFocus
           />
-          <Text style={styles.chipsLabel}>Lights up with</Text>
-          <View style={styles.chips}>
-            {SIGNALS.map((signal) => {
-              const disabled = signal === 'BACKUP';
-              const on = signals.includes(signal);
-              return (
-                <Pressable
-                  key={signal}
-                  onPress={() => setSignals((s) => toggleSignal(s, signal))}
-                  disabled={disabled}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on, disabled }}
-                  style={[styles.chip, on && styles.chipOn, disabled && styles.chipDisabled]}>
-                  <Text style={[styles.chipText, on && { color: colors.textOnInk }]}>{SIGNAL_NAMES[signal]}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={[type.caption, { marginBottom: 12 }]}>
-            Left and right can&apos;t be combined. Backup isn&apos;t available yet.
-          </Text>
+          <SignalChips value={signals} onChange={setSignals} />
           {error && <Text style={styles.error}>{error}</Text>}
           <Button label="Save lamp" onPress={save} busy={saving} />
         </View>
@@ -325,19 +303,6 @@ const styles = StyleSheet.create({
   action: { fontSize: 14, fontWeight: '700', color: colors.text },
   noticeText: { fontSize: 13, fontWeight: '700', color: colors.danger, marginTop: 4 },
   form: { paddingHorizontal: 16, paddingBottom: 16 },
-  chipsLabel: { fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: {
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipDisabled: { opacity: 0.4 },
-  chipText: { fontSize: 14, fontWeight: '700', color: colors.text },
   error: { color: colors.danger, fontSize: 13, marginBottom: 10 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

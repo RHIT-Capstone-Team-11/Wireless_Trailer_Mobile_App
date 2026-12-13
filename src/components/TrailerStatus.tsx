@@ -159,11 +159,30 @@ export function TrailerStatus({ trailerName }: { trailerName: string | null }) {
           style={{ marginTop: 12 }}
         />
       )}
+      {connected && (
+        <View style={styles.links}>
+          <Pressable onPress={() => router.push('/firmware-update')} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.link}>Update firmware</Text>
+          </Pressable>
+          {trailer.lamps.length > 0 && (
+            <Pressable onPress={() => router.push('/remove-all-lamps')} accessibilityRole="button" hitSlop={8}>
+              <Text style={[styles.link, { color: colors.danger }]}>Remove all lamps</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </>
   );
 
   function renderBody() {
-    if (status === 'icm-outdated') return <Notice text={error ?? 'This ICM needs a firmware update.'} />;
+    if (status === 'icm-outdated') {
+      return (
+        <Card style={styles.notice}>
+          <Text style={type.caption}>{error ?? 'This ICM needs a firmware update.'}</Text>
+          <Button label="Update firmware" icon="upload" onPress={() => router.push('/firmware-update')} style={{ marginTop: 10 }} />
+        </Card>
+      );
+    }
     if (status === 'connecting') {
       return (
         <Card style={styles.row}>
@@ -243,7 +262,12 @@ function LampRow({ lamp, status }: { lamp: PairedLamp; status: LampStatus | unde
   const details = lampProblems(status);
 
   return (
-    <View style={[styles.lampRow, disconnected && styles.lampRowRed]}>
+    <Pressable
+      onPress={() => router.push({ pathname: '/lamp/[mac]', params: { mac: lamp.mac } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${lamp.label}, ${state}`}
+      accessibilityHint="Opens diagnostics, edit, find and log for this lamp"
+      style={({ pressed }) => [styles.lampRow, disconnected && styles.lampRowRed, pressed && { opacity: 0.7 }]}>
       <Feather name={disconnected ? 'wifi-off' : problem ? 'alert-circle' : 'sun'} size={18} color={stateColor} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{lamp.label}</Text>
@@ -251,7 +275,8 @@ function LampRow({ lamp, status }: { lamp: PairedLamp; status: LampStatus | unde
         <Text style={[styles.status, { color: stateColor }]}>{state}</Text>
         {details.length > 0 && <Text style={[type.caption, { marginTop: 2 }]}>{details.join(' · ')}</Text>}
       </View>
-    </View>
+      <Feather name="chevron-right" size={18} color={colors.textMuted} style={{ alignSelf: 'center' }} />
+    </Pressable>
   );
 }
 
@@ -270,6 +295,8 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   lampRowRed: { backgroundColor: colors.dangerBorder },
+  links: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 4 },
+  link: { fontSize: 14, fontWeight: '700', color: colors.text },
   notice: { padding: 16, gap: 4 },
   title: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 2 },
   status: { fontSize: 14, fontWeight: '700', marginTop: 4 },

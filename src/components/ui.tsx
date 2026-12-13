@@ -147,6 +147,19 @@ export function Button({
   );
 }
 
+/** A bar for long transfers (log downloads, firmware). Shows progress, not time estimates (HANDOFF 14). */
+export function ProgressBar({ value, label }: { value: number; label: string }) {
+  const percent = Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }}>
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, { width: `${percent}%` }]} />
+      </View>
+      <Text style={[type.caption, { marginTop: 6 }]}>{label}</Text>
+    </View>
+  );
+}
+
 export function FormStatus({ error, notice }: { error?: string | null; notice?: string | null }) {
   return (
     <>
@@ -157,6 +170,8 @@ export function FormStatus({ error, notice }: { error?: string | null; notice?: 
 }
 
 const styles = StyleSheet.create({
+  progressTrack: { height: 8, borderRadius: radius.pill, backgroundColor: colors.border, overflow: 'hidden' },
+  progressFill: { height: 8, borderRadius: radius.pill, backgroundColor: colors.amber },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,

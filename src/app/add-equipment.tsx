@@ -7,9 +7,10 @@ import { getConnector } from '@/icm/connector';
 import type { ScannedIcm } from '@/icm/transport';
 import { Button, Card, FormScreen, FormStatus, TextField } from '@/components/ui';
 import { addEquipment } from '@/equipment/api';
+import { NAME_MAX } from '@/icm/constants';
+import { filterTextInput, validateName } from '@/icm/messages';
 import { colors, type } from '@/theme';
 
-const MAX_NAME_LENGTH = 60;
 
 type ScanStatus = 'idle' | 'scanning' | 'finished';
 
@@ -65,8 +66,9 @@ export default function AddEquipment() {
 
   const onSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed) {
-      setError('Enter a name for the trailer.');
+    const problem = validateName(trimmed);
+    if (problem) {
+      setError(problem === 'Enter a name.' ? 'Enter a name for the trailer.' : problem);
       return;
     }
 
@@ -102,14 +104,15 @@ export default function AddEquipment() {
       <TextField
         label="Trailer name"
         value={name}
-        onChangeText={setName}
+        onChangeText={(text) => setName(filterTextInput(text, NAME_MAX))}
         placeholder="Trailer 1"
-        maxLength={MAX_NAME_LENGTH}
+        maxLength={NAME_MAX}
         autoCapitalize="words"
         returnKeyType="done"
       />
       <Text style={[type.caption, { marginTop: -4 }]}>
-        The in-cab module moves with this trailer, so it works with whichever truck is towing it.
+        Up to 24 letters, numbers, spaces and - &apos; / &amp;. The in-cab module shows this name, and it moves with this
+        trailer to whichever truck is towing it.
       </Text>
 
       <Text style={[type.heading, { marginTop: 24 }]}>Link the in-cab module</Text>

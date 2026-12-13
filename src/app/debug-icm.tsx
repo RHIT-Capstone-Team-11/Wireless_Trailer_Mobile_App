@@ -8,7 +8,7 @@ import { IcmError } from '@/icm/client';
 import { getConnector } from '@/icm/connector';
 import { PROTOCOL_VERSION } from '@/icm/constants';
 import { formatCommand, type Command } from '@/icm/messages';
-import type { ScannedIcm } from '@/icm/transport';
+import type { ScannedIcm, Transport } from '@/icm/transport';
 import { MOCK_SCENARIOS, mockIcms, mockOptions, type MockIcm } from '@/icm/transports/mock';
 import { Button, Card, FormScreen, ScreenHeader } from '@/components/ui';
 import { usesSimulatedTrailer } from '@/lib/devSettings';
@@ -41,6 +41,10 @@ export default function DebugIcm() {
   const [scanning, setScanning] = useState(false);
   const [raw, setRaw] = useState('');
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // A link with no connection sequence, for firmware that doesn't answer VERSION yet.
+  const [rawLink, setRawLink] = useState<Transport | null>(null);
+  const [rawConnecting, setRawConnecting] = useState(false);
+  const link = client?.transport ?? rawLink;
 
   const addLog = (line: string) => setLog((current) => [...current.slice(-(MAX_LOG_LINES - 1)), line]);
 
@@ -51,6 +55,41 @@ export default function DebugIcm() {
       setLog((current) => [...current.slice(-(MAX_LOG_LINES - 1)), `← ${text}`]),
     );
   }, [client]);
+
+  useEffect(() => {
+    if (!rawLink) return;
+    const stopMessages = rawLink.onMessage((text) =>
+      setLog((current) => [...current.slice(-(MAX_LOG_LINES - 1)), `← ${text}`]),
+    );
+    const stopLost = rawLink.onLost(() => {
+      setLog((current) => [...current, '! Raw link lost']);
+      setRawLink(null);
+    });
+    return () => {
+      stopMessages?.();
+      stopLost?.();
+    };
+  }, [rawLink]);
+
+  const connectRaw = async (scanned: ScannedIcm) => {
+    setRawConnecting(true);
+    addLog(`… Raw connect to ${scanned.name} (${scanned.serial ?? 'no serial in advert'})`);
+    try {
+      const transport = await getConnector().connect(scanned);
+      addLog(`✓ Connected, bonded and subscribed. MTU ${transport.mtu}`);
+      setRawLink(transport);
+    } catch (e) {
+      addLog(`! ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setRawConnecting(false);
+    }
+  };
+
+  const disconnectRaw = () => {
+    rawLink?.disconnect();
+    setRawLink(null);
+    addLog('… Raw link closed');
+  };
 
   const scan = async () => {
     setFound([]);
@@ -67,10 +106,12 @@ export default function DebugIcm() {
   };
 
   const send = async (command: Command) => {
-    if (!client) return;
     const full = withCurrentTime(command);
     addLog(`→ ${formatCommand(full)}`);
     try {
+      // Raw link: write only; any answer shows in the log.
+      if (!client && rawLink) return await rawLink.writeCommand(formatCommand(full));
+      if (!client) return;
       await client.request(full);
     } catch (e) {
       addLog(`! ${e instanceof IcmError ? e.message : String(e)}`);
@@ -79,10 +120,10 @@ export default function DebugIcm() {
 
   // Bypasses the client's queue and reply matching, so the reply may also be logged as unexpected.
   const sendRaw = async () => {
-    if (!client || !raw.trim()) return;
+    if (!link || !raw.trim()) return;
     addLog(`→ ${raw.trim()} (raw)`);
     try {
-      await client.transport.writeCommand(raw.trim());
+      await link.writeCommand(raw.trim());
       setRaw('');
     } catch (e) {
       addLog(`! ${e instanceof Error ? e.message : String(e)}`);
@@ -101,7 +142,9 @@ export default function DebugIcm() {
           {icm ? ` · ${icm.name} (${icm.serial}, fw ${icm.firmware}, protocol ${icm.protocol})` : ''}
         </Text>
         {error && <Text style={styles.error}>{error}</Text>}
-        {status === 'disconnected' ? (
+        {rawLink ? (
+          <Button label="Close raw link" icon="x" variant="secondary" onPress={disconnectRaw} />
+        ) : status === 'disconnected' ? (
           <>
             <Button label={scanning ? 'Scanning…' : 'Scan'} icon="search" variant="secondary" onPress={scan} busy={scanning} />
             {found.map((scanned) => (
@@ -115,6 +158,14 @@ export default function DebugIcm() {
                 <Text style={type.caption}>
                   {scanned.serial ?? 'serial after connect'} · {scanned.rssi ?? '?'} dBm
                 </Text>
+                <Pressable
+                  onPress={() => connectRaw(scanned)}
+                  disabled={rawConnecting}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Raw connect to ${scanned.name}`}
+                  hitSlop={6}>
+                  <Text style={styles.link}>{rawConnecting ? 'Connecting…' : 'Raw connect (skip VERSION, TIME, LIST…)'}</Text>
+                </Pressable>
               </Pressable>
             ))}
           </>
@@ -123,9 +174,9 @@ export default function DebugIcm() {
         )}
       </Card>
 
-      {client && (
+      {link && (
         <Card style={styles.section}>
-          <Text style={type.heading}>Commands</Text>
+          <Text style={type.heading}>Commands{rawLink ? ' (raw link)' : ''}</Text>
           <View style={styles.chips}>
             {QUICK_COMMANDS.map((command) => (
               <Pressable

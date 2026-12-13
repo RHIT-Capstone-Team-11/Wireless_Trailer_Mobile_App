@@ -27,6 +27,9 @@ function RootNavigator() {
           <Stack.Screen name="add-equipment" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings" />
           <Stack.Screen name="setup-lamps" />
+          <Stack.Screen name="lamp/[mac]" />
+          <Stack.Screen name="remove-all-lamps" />
+          <Stack.Screen name="firmware-update" />
         </Stack.Protected>
         <Stack.Protected guard={!!user && __DEV__}>
           <Stack.Screen name="debug-icm" />

@@ -1,7 +1,7 @@
 // In-memory simulated ICMs that follow docs/app_protocol.md, for building and testing without hardware
 // (HANDOFF section 9.1). Turned on from App settings in development builds.
 //
-// Not simulated yet: firmware updates (milestone M7). UPDATE commands get `ERR UPDATE UNKNOWN`.
+// Firmware updates are simulated too, including a lamp that fails once and resuming a transfer.
 
 import {
   BLINK_TIMEOUT_S,
@@ -15,7 +15,7 @@ import {
   type Signal,
   type Sound,
 } from '../constants';
-import { buildDataPacket, crc32, maxDataPayload, STREAM_LOG } from '../data';
+import { buildDataPacket, crc32, maxDataPayload, parseDataPacket, sha256Hex, STREAM_FIRMWARE, STREAM_LOG } from '../data';
 import { alertKeyText, formatSignals, sameAlert, validateLabel, validateName, validateSignals } from '../messages';
 import type { Alert, AlertKey, Mac } from '../messages';
 import { RECORD_BYTES } from '../records';
@@ -37,6 +37,12 @@ export type MockOptions = {
   silentStage2Ms: number;
   /** Pairing inactivity timeout (real: 10 min). */
   pairingTimeoutMs: number;
+  /** The first lamp fails its next firmware install once (UPDATE RETRY then succeeds). */
+  failLampUpdateOnce: boolean;
+  /** Drop one firmware Data packet, so the app has to resend from bytes_have. */
+  dropFirmwarePacket: boolean;
+  /** Largest firmware file the ICM accepts. */
+  maxFirmwareBytes: number;
 };
 
 export const mockOptions: MockOptions = {
@@ -46,6 +52,9 @@ export const mockOptions: MockOptions = {
   dropLogPacket: false,
   silentStage2Ms: 8_000,
   pairingTimeoutMs: 10 * 60_000,
+  failLampUpdateOnce: true,
+  dropFirmwarePacket: false,
+  maxFirmwareBytes: 4 * 1024 * 1024,
 };
 
 type Lamp = {
@@ -67,12 +76,22 @@ type Lamp = {
 
 type ActiveAlert = Alert & { startedAt: number };
 
+type FirmwareTransfer = {
+  target: 'ICM' | 'OTM';
+  size: number;
+  sha256: string;
+  version: string;
+  bytes: Uint8Array;
+  have: number;
+  verified: boolean;
+};
+
 const FIRMWARE = '2026.12.01';
 const randomInt = (min: number, max: number) => Math.floor(min + Math.random() * (max - min + 1));
 const randomMac = (prefix: string) =>
   `${prefix}:${Array.from({ length: 3 }, () => randomInt(0, 255).toString(16).toUpperCase().padStart(2, '0')).join(':')}`;
 
-function newLamp(mac: Mac, label: string, signals: Signal[]): Lamp {
+export function newLamp(mac: Mac, label: string, signals: Signal[]): Lamp {
   return {
     mac,
     label,
@@ -97,6 +116,11 @@ export class MockIcm {
   rssi: number;
   bonded: boolean;
   bondingWindowUntil = 0;
+  firmware = FIRMWARE;
+  /** Set from UPDATE START until the update ends: most commands get ERR NOT_NOW meanwhile. */
+  private transfer: FirmwareTransfer | null = null;
+  private updating = false;
+  private failedLamps = new Set<Mac>();
   lamps: Lamp[] = [];
   readonly trip = randomInt(20, 60);
   private readonly bootedAt = Date.now() - randomInt(60, 3600) * 1000;
@@ -306,6 +330,11 @@ export class MockIcm {
     this.stopBlink();
     this.stopStream();
     this.logCancelled = true;
+    // A transfer in progress can resume (bytes_have); an install that was under way is treated as over.
+    if (this.transfer?.verified) {
+      this.transfer = null;
+      this.updating = false;
+    }
     this.timers.forEach(clearTimeout);
     this.timers.clear();
     this.changed();
@@ -425,9 +454,14 @@ export class MockIcm {
     if (text.length > MAX_MESSAGE_BYTES) return err(k, 'TOO_LONG');
     if (!/^[\x20-\x7e]*$/.test(text)) return err(k, 'BAD_FORMAT');
 
+    // During an update only these are allowed (section 11.2).
+    if (this.updating && !['VERSION', 'ALERTS', 'SILENCE', 'STATUS', 'UPDATE'].includes(k)) {
+      return err(k, 'NOT_NOW');
+    }
+
     switch (k) {
       case 'VERSION':
-        return this.reply(`VERSION ${FIRMWARE} ${this.protocol} ${this.serial}`);
+        return this.reply(`VERSION ${this.firmware} ${this.protocol} ${this.serial}`);
       case 'TIME': {
         if (words.length !== 2 || !/^\d+$/.test(a ?? '')) return err('TIME', 'BAD_FORMAT');
         const uptime = Math.floor((Date.now() - this.bootedAt) / 1000);
@@ -533,10 +567,129 @@ export class MockIcm {
         }
         return this.sendLog(words);
       case 'UPDATE':
-        return err('UPDATE', 'UNKNOWN'); // simulated in milestone M7
+        return this.update(words);
       default:
         return err(k || '-', 'UNKNOWN');
     }
+  }
+
+  // ---- Firmware update (section 11) ----
+
+  receiveData(raw: Uint8Array) {
+    const packet = parseDataPacket(raw);
+    const transfer = this.transfer;
+    if (!packet || packet.stream !== STREAM_FIRMWARE || !transfer) return;
+    if (mockOptions.dropFirmwarePacket && packet.offset > 0) {
+      mockOptions.dropFirmwarePacket = false;
+      return;
+    }
+    // Only bytes in order count (bytes_have).
+    if (packet.offset !== transfer.have) return;
+    const end = Math.min(transfer.size, packet.offset + packet.payload.length);
+    transfer.bytes.set(packet.payload.subarray(0, end - packet.offset), packet.offset);
+    transfer.have = end;
+  }
+
+  private update(words: string[]) {
+    const [, a, target, sizeWord, sha, version] = words;
+    const notNow = () => this.reply(`ERR UPDATE NOT_NOW`);
+    switch (a) {
+      case 'START': {
+        if (words.length !== 6 || (target !== 'ICM' && target !== 'OTM') || !/^\d+$/.test(sizeWord ?? '')) {
+          return this.reply('ERR UPDATE BAD_FORMAT');
+        }
+        if (this.pairing) return notNow();
+        const size = Number(sizeWord);
+        if (size > mockOptions.maxFirmwareBytes) return this.reply('FAIL - TOO_BIG');
+        const same = this.transfer && this.transfer.target === target && this.transfer.sha256 === sha;
+        if (!same) {
+          this.transfer = { target, size, sha256: sha, version, bytes: new Uint8Array(size), have: 0, verified: false };
+        }
+        this.updating = true;
+        this.changed();
+        return this.reply(`OK UPDATE ${this.transfer!.have}`);
+      }
+      case 'STATUS':
+        if (!this.transfer) return notNow();
+        return this.reply(`OK UPDATE ${this.transfer.have}`);
+      case 'FINISH': {
+        const transfer = this.transfer;
+        if (!transfer) return notNow();
+        if (transfer.have !== transfer.size || sha256Hex(transfer.bytes) !== transfer.sha256) {
+          this.transfer = null;
+          this.updating = false;
+          return this.reply('FAIL - BAD_CHECKSUM');
+        }
+        transfer.verified = true;
+        return this.reply('OK VERIFIED');
+      }
+      case 'INSTALL': {
+        const transfer = this.transfer;
+        if (!transfer?.verified) return notNow();
+        this.reply('OK INSTALL');
+        if (transfer.target === 'ICM') {
+          this.later(() => {
+            this.emit('UPDATE REBOOTING');
+            this.firmware = transfer.version;
+            this.transfer = null;
+            this.updating = false;
+            this.later(() => this.dropConnection(), mockOptions.replyDelayMs * 3);
+          }, mockOptions.replyDelayMs * 10);
+          return;
+        }
+        this.failedLamps.clear();
+        return this.installOnLamps(this.lamps.map((l) => l.mac), transfer);
+      }
+      case 'RETRY': {
+        const transfer = this.transfer;
+        if (!transfer?.verified || transfer.target !== 'OTM' || this.failedLamps.size === 0) return notNow();
+        this.reply('OK INSTALL');
+        const retry = [...this.failedLamps];
+        this.failedLamps.clear();
+        return this.installOnLamps(retry, transfer);
+      }
+      case 'CANCEL':
+        if (!this.transfer) return notNow();
+        this.transfer = null;
+        this.updating = false;
+        this.changed();
+        return this.reply('OK CANCEL');
+      default:
+        return this.reply('ERR UPDATE BAD_FORMAT');
+    }
+  }
+
+  /** Installs on each lamp in turn: PROGRESS, then DONE, then one SUMMARY for the batch. */
+  private installOnLamps(macs: Mac[], transfer: FirmwareTransfer) {
+    let delay = mockOptions.replyDelayMs * 2;
+    let ok = 0;
+    for (const mac of macs) {
+      for (const percent of [25, 50, 75, 100]) {
+        this.later(() => this.emit(`UPDATE PROGRESS ${mac} ${percent}`), (delay += mockOptions.replyDelayMs * 3));
+      }
+      const fails = mockOptions.failLampUpdateOnce && mac === this.lamps[0]?.mac;
+      this.later(() => {
+        if (fails) {
+          mockOptions.failLampUpdateOnce = false;
+          this.failedLamps.add(mac);
+          this.emit(`UPDATE DONE ${mac} FAIL NOT_REACHED`);
+        } else {
+          ok++;
+          const lamp = this.lamps.find((l) => l.mac === mac);
+          if (lamp) lamp.firmware = transfer.version;
+          this.emit(`UPDATE DONE ${mac} OK`);
+        }
+      }, (delay += mockOptions.replyDelayMs * 3));
+    }
+    this.later(() => {
+      this.emit(`UPDATE SUMMARY ${ok} ${this.failedLamps.size}`);
+      // The OTM part is over once every lamp has it; a failure keeps the update open for RETRY.
+      if (this.failedLamps.size === 0) {
+        this.transfer = null;
+        this.updating = false;
+      }
+      this.changed();
+    }, (delay += mockOptions.replyDelayMs * 3));
   }
 
   private removeLamp(mac: Mac) {
@@ -693,8 +846,10 @@ class MockTransport implements Transport {
     return Promise.resolve();
   }
 
-  writeData() {
-    return Promise.resolve(); // firmware transfers come with milestone M7
+  writeData(packet: Uint8Array) {
+    if (!this.open) return Promise.reject(new Error('Not connected.'));
+    this.icm.receiveData(packet);
+    return Promise.resolve();
   }
 
   private listen<T>(set: Set<T>, listener: T) {

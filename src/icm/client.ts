@@ -313,6 +313,45 @@ export class IcmClient {
     await this.one({ type: 'PAIR CANCEL' });
   }
 
+  // ---- Logs (section 10). The Data packets and LOG END are handled in transfers.ts. ----
+
+  /** LOG <MAC> FROM <record>: resolves to the header; FAIL (NOT_REACHED, UNKNOWN_MAC) rejects. */
+  logStart(mac: Mac, from: number) {
+    return this.expect({ type: 'LOG', mac, from }, 'logHeader');
+  }
+
+  async logCancel() {
+    await this.one({ type: 'LOG CANCEL' });
+  }
+
+  // ---- Firmware update (section 11) ----
+
+  /** Resolves to bytes_have (> 0 when a transfer of the same file can resume). */
+  async updateStart(target: 'ICM' | 'OTM', size: number, sha256: string, version: string) {
+    return (await this.expect({ type: 'UPDATE START', target, size, sha256, version }, 'okUpdate')).bytesHave;
+  }
+
+  async updateStatus() {
+    return (await this.expect({ type: 'UPDATE STATUS' }, 'okUpdate')).bytesHave;
+  }
+
+  /** Rejects with FAIL BAD_CHECKSUM if the ICM's SHA-256 doesn't match. */
+  async updateFinish() {
+    await this.one({ type: 'UPDATE FINISH' });
+  }
+
+  async updateInstall() {
+    await this.one({ type: 'UPDATE INSTALL' });
+  }
+
+  async updateRetry() {
+    await this.one({ type: 'UPDATE RETRY' });
+  }
+
+  async updateCancel() {
+    await this.one({ type: 'UPDATE CANCEL' });
+  }
+
   async silence(key: AlertKey) {
     await this.one({ type: 'SILENCE', alert: key });
   }

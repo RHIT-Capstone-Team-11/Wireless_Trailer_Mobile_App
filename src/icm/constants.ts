@@ -92,3 +92,16 @@ export const FAIL_TEXT: Record<string, string> = {
   TOO_BIG: 'This firmware file is too large.',
   BAD_CHECKSUM: 'The download was damaged. Try again.',
 };
+
+// ---- Logs and firmware updates (sections 10 and 11) ----
+
+/** A log download that gets no Data packet or LOG END for this long is treated as cut short and resumed. */
+export const LOG_IDLE_TIMEOUT_MS = 10_000;
+/** Downloads (first try plus resumes) before giving up. */
+export const LOG_MAX_ATTEMPTS = 5;
+/** The app asks UPDATE STATUS every 32 KB and resends from `bytes_have` if the ICM is behind. */
+export const UPDATE_STATUS_EVERY_BYTES = 32 * 1024;
+/** Waiting for UPDATE events (per-lamp install) before giving up. */
+export const UPDATE_EVENT_TIMEOUT_MS = 5 * 60_000;
+/** Firmware versions are dates: YYYY.MM.DD, with an optional .N for a second build that day (section 5.5). */
+export const FIRMWARE_VERSION_PATTERN = /^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;

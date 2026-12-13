@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -12,11 +12,13 @@ import { TrailerFaults, TrailerStatus } from '@/components/TrailerStatus';
 import { Card, IconTile, Pill, SectionHeader } from '@/components/ui';
 import type { Equipment } from '@/equipment/api';
 import { useEquipment } from '@/equipment/useEquipment';
+import { NAME_MAX } from '@/icm/constants';
+import { filterTextInput, validateName } from '@/icm/messages';
 import { colors, radius, type } from '@/theme';
 
 export default function Home() {
   const { user } = useSession();
-  const { status, error, icm, connect, disconnect } = useBluetooth();
+  const { status, error, icm, client, connect, disconnect } = useBluetooth();
   const equipment = useEquipment();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -41,6 +43,19 @@ export default function Home() {
     status === 'icm-outdated' ? error : connecting ? 'Looking for the in-cab module…' : connected ? null : error;
   // While connected to a module no trailer uses yet, trailers without a module can be linked to it.
   const linkableId = connected && connectedDeviceId && !connectedItem ? connectedDeviceId : null;
+
+  // NAME (protocol section 6): the saved trailer name wins over the advertised one. The ICM saves it and
+  // advertises it after this phone disconnects. Sent once per connection and name.
+  const namedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!connected || !client || !icm || !connectedItem) return;
+    const wanted = filterTextInput(connectedItem.name, NAME_MAX).trim();
+    if (!wanted || validateName(wanted) || wanted === icm.name) return;
+    const key = `${icm.serial}|${wanted}`;
+    if (namedRef.current === key) return;
+    namedRef.current = key;
+    client.setName(wanted).catch((e) => console.warn("Couldn't rename the ICM:", e));
+  }, [connected, client, icm, connectedItem]);
 
   const connectTo = (item: Equipment | null) => {
     // Keeps showing this trailer while connecting and after the link drops.
