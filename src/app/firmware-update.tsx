@@ -17,7 +17,7 @@ import { FAIL_TEXT, FIRMWARE_VERSION_PATTERN } from '@/icm/constants';
 import { sha256Hex } from '@/icm/data';
 import { lampName } from '@/icm/describe';
 import type { Mac } from '@/icm/messages';
-import { isRebooting, isSummary, sendFirmware, TransferCancelled, waitForUpdate } from '@/icm/transfers';
+import { isRebooting, isSummary, sendFirmware, TransferCancelled, waitForUpdate, type UpdateEvent } from '@/icm/transfers';
 import { readPickedFile } from '@/lib/files';
 import { colors, type } from '@/theme';
 
@@ -93,16 +93,13 @@ export default function FirmwareUpdate() {
     setStep({ kind: 'error', message: errorText(e), resume });
   };
 
-  const trackLamps = (event: { kind: string; mac?: Mac; percent?: number; ok?: boolean; reason?: string | null }) => {
+  const trackLamps = (event: UpdateEvent) => {
+    if (event.kind !== 'updateProgress' && event.kind !== 'updateDone') return;
     const mac = event.mac;
-    if (!mac) return;
     setLamps((current) => {
       const previous = current[mac] ?? { percent: 0, ok: null, reason: null };
-      if (event.kind === 'updateProgress') return { ...current, [mac]: { ...previous, percent: event.percent ?? 0 } };
-      if (event.kind === 'updateDone') {
-        return { ...current, [mac]: { percent: event.ok ? 100 : previous.percent, ok: !!event.ok, reason: event.reason ?? null } };
-      }
-      return current;
+      if (event.kind === 'updateProgress') return { ...current, [mac]: { ...previous, percent: event.percent } };
+      return { ...current, [mac]: { percent: event.ok ? 100 : previous.percent, ok: event.ok, reason: event.reason } };
     });
   };
 

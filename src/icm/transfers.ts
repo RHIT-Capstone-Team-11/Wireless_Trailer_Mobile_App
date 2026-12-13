@@ -214,7 +214,7 @@ export async function sendFirmware(
   await client.updateFinish();
 }
 
-type UpdateEvent = Extract<Incoming, { kind: 'updateProgress' | 'updateDone' | 'updateSummary' | 'updateRebooting' }>;
+export type UpdateEvent = Extract<Incoming, { kind: 'updateProgress' | 'updateDone' | 'updateSummary' | 'updateRebooting' }>;
 
 /** Resolves with the first UPDATE event `until` accepts, passing every UPDATE event to `onEvent`. */
 export function waitForUpdate<T extends UpdateEvent>(

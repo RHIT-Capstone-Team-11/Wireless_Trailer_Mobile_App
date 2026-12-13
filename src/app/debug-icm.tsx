@@ -1,5 +1,5 @@
 // Development-only screen for talking to an ICM (simulated or real) by hand. Not shown in production:
-// the root layout only registers it when __DEV__ is true.
+// the root layout only registers it when DEV_TOOLS is true (src/lib/devSettings.ts).
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 

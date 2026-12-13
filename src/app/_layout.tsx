@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { SessionProvider, useSession } from '@/auth/session';
 import { BluetoothProvider } from '@/bluetooth/connection';
+import { DEV_TOOLS } from '@/lib/devSettings';
 import { colors } from '@/theme';
 
 function RootNavigator() {
@@ -31,7 +32,7 @@ function RootNavigator() {
           <Stack.Screen name="remove-all-lamps" />
           <Stack.Screen name="firmware-update" />
         </Stack.Protected>
-        <Stack.Protected guard={!!user && __DEV__}>
+        <Stack.Protected guard={!!user && DEV_TOOLS}>
           <Stack.Screen name="debug-icm" />
         </Stack.Protected>
         <Stack.Protected guard={!user}>

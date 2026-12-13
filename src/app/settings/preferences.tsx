@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import Constants from 'expo-constants';
 
 import { PROTOCOL_VERSION } from '@/icm/constants';
-import { setUsesSimulatedTrailer, useSimulatedTrailerSetting } from '@/lib/devSettings';
+import { DEV_TOOLS, setUsesSimulatedTrailer, useSimulatedTrailerSetting } from '@/lib/devSettings';
 import { showMessage } from '@/components/dialogs';
 import { Button, Card, FormScreen, ScreenHeader } from '@/components/ui';
 import { colors, type } from '@/theme';
@@ -39,7 +39,7 @@ export default function AppSettings() {
         <InfoRow label="In-cab module protocol" value={String(PROTOCOL_VERSION)} last />
       </Card>
 
-      {__DEV__ && <DeveloperSettings />}
+      {DEV_TOOLS && <DeveloperSettings />}
     </FormScreen>
   );
 }
