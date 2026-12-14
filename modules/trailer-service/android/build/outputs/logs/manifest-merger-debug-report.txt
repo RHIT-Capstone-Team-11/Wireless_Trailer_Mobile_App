@@ -1,0 +1,36 @@
+-- Merging decision tree log ---
+manifest
+ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:1:1-15:12
+INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:1:1-15:12
+	package
+		INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:1:11-69
+uses-permission#android.permission.FOREGROUND_SERVICE
+ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:3:3-75
+	android:name
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:3:20-72
+uses-permission#android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:4:3-92
+	android:name
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:4:20-89
+application
+ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:6:3-14:17
+service#expo.modules.trailerservice.TrailerConnectionService
+ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:9:5-13:38
+	android:exported
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:11:7-31
+	android:stopWithTask
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:13:7-35
+	android:foregroundServiceType
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:12:7-54
+	android:name
+		ADDED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:10:7-74
+uses-sdk
+INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml
+INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml

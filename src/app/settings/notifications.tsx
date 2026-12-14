@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 
 import { useSession } from '@/auth/session';
@@ -13,7 +13,30 @@ import {
   type NotificationEntry,
   type NotificationKind,
 } from '@/notifications/history';
+import { getNotificationPermission, type NotificationPermission } from '@/notifications/system';
 import { colors, radius, type } from '@/theme';
+
+function openPhoneSettings() {
+  Linking.openSettings().catch(() =>
+    showMessage("Couldn't open Settings", "Open your phone's Settings app and find Wire[Less]."),
+  );
+}
+
+/** The phone's notification permission, checked again when the app comes back from Settings. */
+function useNotificationPermission() {
+  const [permission, setPermission] = useState<NotificationPermission | null>(null);
+  const check = useCallback(() => {
+    getNotificationPermission().then(setPermission);
+  }, []);
+  useEffect(() => {
+    check();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => subscription.remove();
+  }, [check]);
+  return permission;
+}
 
 const KIND_STYLE: Record<Exclude<NotificationKind, 'alert'>, { icon: IconName; color: string; background: string }> = {
   connected: { icon: 'bluetooth', color: colors.text, background: colors.background },
@@ -73,11 +96,12 @@ export default function Notifications() {
 
   // Shows the new value while it saves, then follows the saved one.
   const [pending, setPending] = useState<boolean | null>(null);
-  const enabled = pending ?? user?.notificationsEnabled ?? true;
+  const enabled = pending ?? user?.warningAlerts ?? true;
+  const permission = useNotificationPermission();
 
   const toggle = async (value: boolean) => {
     setPending(value);
-    const error = await updateProfile({ notificationsEnabled: value });
+    const error = await updateProfile({ warningAlerts: value });
     setPending(null);
     if (error) showMessage("Couldn't save your notification setting", error);
   };
@@ -91,16 +115,35 @@ export default function Notifications() {
     <FormScreen>
       <ScreenHeader eyebrow="Account & settings" title="Notifications" />
 
+      {permission === 'denied' && (
+        <Card style={{ ...styles.settingRow, alignItems: 'flex-start', marginBottom: 12, backgroundColor: colors.urgentSoft }}>
+          <Feather name="bell-off" size={20} color={colors.urgent} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Text style={styles.title}>Notifications are off for Wire[Less]</Text>
+            <Text style={type.caption}>
+              Trailer alerts can&apos;t reach your lock screen. Turn notifications on in your phone&apos;s settings.
+            </Text>
+            <Pressable onPress={openPhoneSettings} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.clear}>Open phone settings</Text>
+            </Pressable>
+          </View>
+        </Card>
+      )}
+
       <Card style={{ overflow: 'hidden' }}>
         <View style={styles.settingRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Alert notifications</Text>
-            <Text style={type.caption}>Get notified about trailer alerts and connection changes.</Text>
+            <Text style={styles.title}>Warning alerts</Text>
+            <Text style={type.caption}>
+              {permission === 'unsupported'
+                ? 'Phone notifications are available in the iPhone and Android apps.'
+                : 'Notify me about warnings. Critical and urgent alerts always notify.'}
+            </Text>
           </View>
           <Switch
             value={enabled}
             onValueChange={toggle}
-            accessibilityLabel="Alert notifications"
+            accessibilityLabel="Warning alerts"
             trackColor={{ true: colors.ink, false: colors.border }}
             thumbColor={colors.surface}
           />

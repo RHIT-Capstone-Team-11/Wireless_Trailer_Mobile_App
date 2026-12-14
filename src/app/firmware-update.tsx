@@ -70,7 +70,22 @@ export default function FirmwareUpdate() {
     };
   }, [working]);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  // True from UPDATE START until UPDATE INSTALL: the ICM is holding an unfinished update and refuses
+  // lamp commands (protocol 11.2). Leaving the screen then cancels it, so lamps can be edited again.
+  // (UPDATE CANCEL is only allowed before INSTALL.)
+  const cancellable = useRef(false);
+  const clientRef = useRef(client);
+  useEffect(() => {
+    clientRef.current = client;
+  }, [client]);
+
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      if (cancellable.current) clientRef.current?.updateCancel().catch(() => {});
+    },
+    [],
+  );
 
   const pick = async (target: 'OTM' | 'ICM') => {
     setPickError(null);
@@ -108,6 +123,7 @@ export default function FirmwareUpdate() {
     controller.current = new AbortController();
     try {
       setStep({ kind: 'sending', target: 'ICM', sent: 0, total: icmFile.bytes.length });
+      cancellable.current = true;
       await sendFirmware(
         client,
         { target: 'ICM', bytes: icmFile.bytes, version },
@@ -116,6 +132,7 @@ export default function FirmwareUpdate() {
       );
       setStep({ kind: 'icmInstalling' });
       const rebooting = waitForUpdate(client, isRebooting, undefined, controller.current.signal);
+      cancellable.current = false;
       await client.updateInstall();
       await rebooting;
       setStep({ kind: 'rebooting' });
@@ -136,6 +153,7 @@ export default function FirmwareUpdate() {
     }
     try {
       const summary = waitForUpdate(client, isSummary, trackLamps, controller.current.signal);
+      cancellable.current = false;
       if (retry) await client.updateRetry();
       else await client.updateInstall();
       const result = await summary;
@@ -153,6 +171,7 @@ export default function FirmwareUpdate() {
     setLamps({});
     try {
       setStep({ kind: 'sending', target: 'OTM', sent: 0, total: otm.bytes.length });
+      cancellable.current = true;
       await sendFirmware(
         client,
         { target: 'OTM', bytes: otm.bytes, version },
@@ -180,6 +199,7 @@ export default function FirmwareUpdate() {
 
   const cancel = async () => {
     controller.current?.abort();
+    cancellable.current = false;
     await client?.updateCancel().catch(() => {});
     setStep({ kind: 'pick' });
   };

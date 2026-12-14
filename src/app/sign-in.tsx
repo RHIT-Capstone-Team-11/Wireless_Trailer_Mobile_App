@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
 
+import { getRememberedEmail, getRememberMe } from '@/auth/rememberMe';
 import { useSession } from '@/auth/session';
 import { Wordmark } from '@/components/Wordmark';
 import { colors, radius, type } from '@/theme';
@@ -21,7 +22,8 @@ export default function SignIn() {
   const { signIn, signUp } = useSession();
   const [isSignUp, setIsSignUp] = useState(false);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(getRememberedEmail);
+  const [remember, setRemember] = useState(getRememberMe);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export default function SignIn() {
     setError(null);
     setNotice(null);
     if (isSignUp) {
-      const result = await signUp(name, email, password);
+      const result = await signUp(name, email, password, remember);
       setError(result.error);
       if (result.confirmEmail) {
         setIsSignUp(false);
@@ -41,7 +43,7 @@ export default function SignIn() {
         setNotice('Check your email to confirm your account, then sign in.');
       }
     } else {
-      setError(await signIn(email, password));
+      setError(await signIn(email, password, remember));
     }
     setSubmitting(false);
   };
@@ -118,6 +120,20 @@ export default function SignIn() {
             </Pressable>
           </View>
 
+          <Pressable
+            onPress={() => setRemember((v) => !v)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: remember }}
+            accessibilityLabel="Remember me"
+            accessibilityHint="Stay signed in after closing the app"
+            hitSlop={8}
+            style={styles.rememberRow}>
+            <View style={[styles.checkbox, remember && styles.checkboxOn]}>
+              {remember && <Feather name="check" size={14} color={colors.surface} />}
+            </View>
+            <Text style={styles.rememberText}>Remember me</Text>
+          </Pressable>
+
           {error && <Text style={styles.error}>{error}</Text>}
           {notice && <Text style={styles.notice}>{notice}</Text>}
 
@@ -166,6 +182,19 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
   },
+  rememberRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16, alignSelf: 'flex-start' },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  rememberText: { fontSize: 14, fontWeight: '600', color: colors.text },
   error: { color: colors.danger, marginTop: 14, fontSize: 13 },
   notice: { color: colors.text, marginTop: 14, fontSize: 13 },
   switchMode: { marginTop: 18, alignItems: 'center' },

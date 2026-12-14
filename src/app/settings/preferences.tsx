@@ -32,6 +32,12 @@ export default function AppSettings() {
       ) : (
         <Button label="Open phone settings" icon="settings" variant="secondary" onPress={openPhoneSettings} />
       )}
+      {Platform.OS === 'android' && (
+        <Text style={[type.caption, { marginTop: 14 }]}>
+          While you&apos;re connected to a trailer, Android shows a &quot;Connected to&quot; notification. It keeps the
+          connection open in the background so trailer alerts still reach you. It goes away when you disconnect.
+        </Text>
+      )}
 
       <Text style={[type.heading, { marginTop: 32, marginBottom: 12 }]}>About</Text>
       <Card>

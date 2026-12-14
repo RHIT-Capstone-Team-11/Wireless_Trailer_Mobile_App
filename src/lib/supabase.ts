@@ -1,7 +1,7 @@
 import { AppState } from 'react-native';
 import { createClient } from '@supabase/supabase-js';
 
-import { authStorage } from './authStorage';
+import { sessionStorageAdapter } from '@/auth/rememberMe';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -12,7 +12,8 @@ if (!url || !key) {
 
 export const supabase = createClient(url, key, {
   auth: {
-    storage: authStorage,
+    // Saved on the device, or kept in memory when "Remember me" is off (src/auth/rememberMe.ts).
+    storage: sessionStorageAdapter,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

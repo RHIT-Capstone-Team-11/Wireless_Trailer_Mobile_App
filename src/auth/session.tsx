@@ -3,16 +3,19 @@ import type { Session } from '@supabase/supabase-js';
 
 import { supabase } from '@/lib/supabase';
 
+import { setRememberMe } from './rememberMe';
+
 // Name, phone and preferences are stored in the Supabase account's user metadata, so they follow the account.
 export type User = {
   name: string;
   email: string;
   /** Empty when not given. */
   phone: string;
-  notificationsEnabled: boolean;
+  /** WARNING alerts notify on the phone (D18). CRITICAL and URGENT always do. */
+  warningAlerts: boolean;
 };
 
-export type ProfileUpdate = Partial<Pick<User, 'name' | 'phone' | 'notificationsEnabled'>>;
+export type ProfileUpdate = Partial<Pick<User, 'name' | 'phone' | 'warningAlerts'>>;
 
 type SignUpResult = {
   error: string | null;
@@ -24,8 +27,9 @@ type SessionContextValue = {
   user: User | null;
   isLoading: boolean;
   /** Resolves to an error message, or null on success. */
-  signIn: (email: string, password: string) => Promise<string | null>;
-  signUp: (name: string, email: string, password: string) => Promise<SignUpResult>;
+  /** `remember`: stay signed in after the app closes ("Remember me"). */
+  signIn: (email: string, password: string, remember: boolean) => Promise<string | null>;
+  signUp: (name: string, email: string, password: string, remember: boolean) => Promise<SignUpResult>;
   /** Resolves to an error message, or null on success. */
   signOut: () => Promise<string | null>;
   /** Resolves to an error message, or null on success. */
@@ -56,12 +60,12 @@ function nameFromEmail(email: string) {
 function userFromSession(session: Session | null): User | null {
   if (!session) return null;
   const email = session.user.email ?? '';
-  const { name, phone, notifications_enabled } = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+  const { name, phone, warning_alerts } = (session.user.user_metadata ?? {}) as Record<string, unknown>;
   return {
     name: typeof name === 'string' && name ? name : nameFromEmail(email),
     email,
     phone: typeof phone === 'string' ? phone : '',
-    notificationsEnabled: notifications_enabled !== false,
+    warningAlerts: warning_alerts !== false,
   };
 }
 
@@ -71,22 +75,26 @@ function validateCredentials(email: string, password: string) {
   return null;
 }
 
-async function signIn(email: string, password: string) {
+async function signIn(email: string, password: string, remember: boolean) {
   const trimmed = email.trim().toLowerCase();
   const invalid = validateCredentials(trimmed, password);
   if (invalid) return invalid;
 
+  // Before signing in, so the new session is saved on the device or kept in memory as chosen.
+  setRememberMe(remember, trimmed);
   const { error } = await supabase.auth.signInWithPassword({ email: trimmed, password });
   return error?.message ?? null;
 }
 
-async function signUp(name: string, email: string, password: string): Promise<SignUpResult> {
+async function signUp(name: string, email: string, password: string, remember: boolean): Promise<SignUpResult> {
   const trimmedName = name.trim();
   const trimmedEmail = email.trim().toLowerCase();
   if (!trimmedName) return { error: 'Enter your name.', confirmEmail: false };
   const invalid = validateCredentials(trimmedEmail, password);
   if (invalid) return { error: invalid, confirmEmail: false };
 
+  // Sign-up signs in straight away when email confirmation is off.
+  setRememberMe(remember, trimmedEmail);
   const { data, error } = await supabase.auth.signUp({
     email: trimmedEmail,
     password,
@@ -119,7 +127,7 @@ async function updateProfile(update: ProfileUpdate) {
     if (phone && !PHONE_PATTERN.test(phone)) return 'Enter a valid phone number.';
     data.phone = phone;
   }
-  if (update.notificationsEnabled !== undefined) data.notifications_enabled = update.notificationsEnabled;
+  if (update.warningAlerts !== undefined) data.warning_alerts = update.warningAlerts;
 
   const { error } = await supabase.auth.updateUser({ data });
   return error?.message ?? null;

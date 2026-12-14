@@ -28,6 +28,13 @@ import {
   recordNotification,
   type NewNotification,
 } from '@/notifications/history';
+import { shouldNotify } from '@/notifications/policy';
+import { startTrailerService, stopTrailerService } from '../../modules/trailer-service/src';
+import {
+  presentAlertNotification,
+  presentConnectionNotification,
+  requestNotificationPermission,
+} from '@/notifications/system';
 
 export type BluetoothStatus =
   | 'disconnected'
@@ -96,7 +103,13 @@ function messageFrom(e: unknown) {
 }
 
 export function BluetoothProvider({ children }: PropsWithChildren) {
-  const account = useSession().user?.email ?? null;
+  const { user } = useSession();
+  const account = user?.email ?? null;
+  // A ref, so changing the setting reaches the event handler of a connection that's already open.
+  const warningAlertsRef = useRef(true);
+  useEffect(() => {
+    warningAlertsRef.current = user?.warningAlerts ?? true;
+  }, [user?.warningAlerts]);
   const [status, setStatus] = useState<BluetoothStatus>('disconnected');
   const [error, setError] = useState<string | null>(null);
   const [icm, setIcm] = useState<ConnectedIcm | null>(null);
@@ -111,7 +124,26 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
   const note = useCallback(
     (notification: NewNotification) => {
-      if (account) recordNotification(account, notification);
+      if (!account) return;
+      const added = recordNotification(account, notification);
+      // Only new alerts reach the phone's notifications; the history skips ones already open.
+      if (added && notification.kind === 'alert' && notification.level && shouldNotify(notification.level, warningAlertsRef.current)) {
+        void presentAlertNotification(
+          notification.level,
+          notification.trailer,
+          notification.title,
+          notification.alert?.mac ?? null,
+        );
+      }
+      // Not 'disconnected': that one is the driver's own choice, so they already know.
+      if ((notification.kind === 'connected' || notification.kind === 'connection-lost') && notification.trailer) {
+        void presentConnectionNotification(
+          notification.kind,
+          notification.trailer,
+          notification.title,
+          notification.body ?? null,
+        );
+      }
     },
     [account],
   );
@@ -137,6 +169,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     setClient(null);
     setIcm(null);
     setTrailer(emptyTrailer);
+    stopTrailerService();
   }, []);
 
   const loadTrailer = useCallback(async (c: IcmClient) => {
@@ -154,6 +187,10 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       teardown();
       setStatus('connecting');
       setError(null);
+      // Asked when the driver first connects, so the connected notification and alerts can reach the
+      // phone. Awaited so the first connect's notification isn't dropped while the prompt is open.
+      // The system asks only once; later calls return straight away.
+      await requestNotificationPermission();
       try {
         const scanned = await findIcm(deviceId);
         const transport = await getConnector().connect(scanned);
@@ -173,7 +210,13 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
           setTrailer(emptyTrailer);
           setStatus('disconnected');
           setError('Connection to the trailer was lost.');
-          note({ kind: 'connection-lost', trailer: scanned.name, title: `Lost connection to ${scanned.name}` });
+          stopTrailerService();
+          note({
+            kind: 'connection-lost',
+            trailer: scanned.name,
+            title: `Lost connection to ${scanned.name}`,
+            body: "Trailer alerts won't reach this phone until it reconnects. Open Wire[Less] to reconnect.",
+          });
         });
 
         const version = await c.version();
@@ -199,6 +242,9 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
         const loaded = await loadTrailer(c);
         if (clientRef.current === c && loaded) {
           setStatus('connected');
+          // Android: the permanent "Connected to <trailer>" notification keeps alerts coming in the
+          // background (D31). iPhone uses background Bluetooth mode; web does nothing.
+          startTrailerService(scanned.name);
           const active = loaded.alerts.length;
           note({
             kind: 'connected',
@@ -230,6 +276,25 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
   // The root layout remounts this provider when the account changes, so unmounting drops the link.
   useEffect(() => teardown, [teardown]);
+
+  // iPhone: if iOS relaunched the app in the background with a trailer still connected (state
+  // restoration), pick the link back up. Reconnecting re-reads ALERTS, so an alert that arrived while
+  // the app was relaunching still notifies.
+  useEffect(() => {
+    if (!account) return;
+    let cancelled = false;
+    getConnector()
+      .restore?.()
+      .then((id) => {
+        if (!cancelled && id && !clientRef.current) void connect(id);
+      })
+      .catch((e) => console.warn('Bluetooth restore failed:', e));
+    return () => {
+      cancelled = true;
+    };
+    // Once per signed-in provider; connect changes identity often and mustn't re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account]);
 
   const refresh = useCallback(async () => {
     if (clientRef.current) await loadTrailer(clientRef.current);

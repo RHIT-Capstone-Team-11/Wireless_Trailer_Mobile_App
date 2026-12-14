@@ -128,7 +128,8 @@ function save(account: string, history: History) {
   listeners.forEach((listener) => listener());
 }
 
-export function recordNotification(account: string, notification: NewNotification) {
+/** Returns true if it was added (false for an alert that's already open, e.g. after reconnecting). */
+export function recordNotification(account: string, notification: NewNotification): boolean {
   const entry: NotificationEntry = {
     body: null,
     level: null,
@@ -139,7 +140,9 @@ export function recordNotification(account: string, notification: NewNotificatio
   };
   const before = getHistory(account);
   const after = addEntry(before, entry);
-  if (after !== before) save(account, after);
+  if (after === before) return false;
+  save(account, after);
+  return true;
 }
 
 export function markAllRead(account: string) {

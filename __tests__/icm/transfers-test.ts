@@ -105,6 +105,21 @@ describe('firmware update', () => {
     expect(icm.firmware).toBe('2026.12.20');
   });
 
+  it('refuses lamp edits while an update is open, and allows them again after UPDATE CANCEL', async () => {
+    const { icm, client } = setUp();
+    const lamp = icm.lamps[0];
+    const bytes = firmware(10_000);
+    await client.updateStart('OTM', bytes.length, sha256Hex(bytes), '2026.12.20');
+
+    // What the lamp screen's Save sends (protocol 11.2: lamp commands wait during an update).
+    await expect(client.label(lamp.mac, ['RIGHT'], 'Right turn')).rejects.toMatchObject({ reason: 'NOT_NOW' });
+
+    // The firmware screen sends this when left before INSTALL.
+    await client.updateCancel();
+    await client.label(lamp.mac, ['RIGHT'], 'Right turn');
+    expect(icm.lamps[0]).toMatchObject({ label: 'Right turn', signals: ['RIGHT'] });
+  });
+
   it('resends from bytes_have when a packet is lost', async () => {
     const { client } = setUp();
     mockOptions.dropFirmwarePacket = true;

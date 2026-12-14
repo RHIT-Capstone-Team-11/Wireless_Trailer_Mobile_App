@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.rhitcapstone.wireless",
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "UIBackgroundModes": ["bluetooth-central"]
       }
     },
     "android": {
@@ -53,7 +56,15 @@
           "backgroundColor": "#F6F4EF"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#E8A230",
+          "enableRemoteNotifications": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

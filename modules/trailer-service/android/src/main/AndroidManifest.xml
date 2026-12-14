@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Keeps the trailer's Bluetooth connection while the app is in the background (HANDOFF D31). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+  <application>
+    <!-- stopWithTask false so onTaskRemoved runs when the app is swiped away: the service then tells the
+         driver alerts are paused and stops itself (the JS that holds the connection is gone). -->
+    <service
+      android:name="expo.modules.trailerservice.TrailerConnectionService"
+      android:exported="false"
+      android:foregroundServiceType="connectedDevice"
+      android:stopWithTask="false" />
+  </application>
+</manifest>

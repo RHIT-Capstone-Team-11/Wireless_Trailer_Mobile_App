@@ -42,3 +42,10 @@ export function alertTitle(alert: AlertKey, lamps: PairedLamp[]) {
   const text = alertText(alert);
   return alert.mac ? `${lampName(lamps, alert.mac)}: ${text}` : capitalize(text);
 }
+
+/**
+ * NOT_NOW on a lamp command (LABEL, FLASH, REMOVE, pairing): the ICM refuses them while a firmware
+ * update is open (protocol 11.2).
+ */
+export const UPDATE_IN_PROGRESS_TEXT =
+  "A firmware update on this trailer isn't finished, so lamp changes are on hold. Finish or cancel it on Update firmware, then try again.";

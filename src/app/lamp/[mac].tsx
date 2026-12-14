@@ -12,7 +12,7 @@ import { SIGNAL_NAMES, SignalChips } from '@/components/SignalChips';
 import { Button, Card, FormScreen, ProgressBar, ScreenHeader, TextField } from '@/components/ui';
 import { IcmError } from '@/icm/client';
 import { BLINK_TIMEOUT_S, FAIL_TEXT, LABEL_MAX, OUTPUTS, type Signal } from '@/icm/constants';
-import { OUTPUT_NAMES } from '@/icm/describe';
+import { OUTPUT_NAMES, UPDATE_IN_PROGRESS_TEXT } from '@/icm/describe';
 import { filterTextInput, validateLabel, validateSignals, type LampStatus } from '@/icm/messages';
 import { decodeRecords, RECORD_BYTES, recordsToCsv } from '@/icm/records';
 import { lampDisconnected } from '@/icm/trailerState';
@@ -24,7 +24,7 @@ import { colors, type } from '@/theme';
 function errorText(e: unknown) {
   if (e instanceof IcmError) {
     if (e.reason && FAIL_TEXT[e.reason]) return FAIL_TEXT[e.reason];
-    if (e.reason === 'NOT_NOW') return 'The trailer is busy (lamp setup or an update). Try again shortly.';
+    if (e.reason === 'NOT_NOW') return UPDATE_IN_PROGRESS_TEXT;
     if (e.code === 'TIMEOUT') return "The trailer didn't answer. Try again.";
     if (e.code === 'DISCONNECTED') return 'The connection to the trailer was lost.';
   }

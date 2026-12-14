@@ -1,0 +1,35 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.trailerservice" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+5-->INJECTED
+5-->INJECTED
+6    <!-- Keeps the trailer's Bluetooth connection while the app is in the background (HANDOFF D31). -->
+7    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+7-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:3:3-75
+7-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:3:20-72
+8    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+8-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:4:3-92
+8-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:4:20-89
+9
+10    <application>
+10-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:6:3-14:17
+11
+12        <!--
+13         stopWithTask false so onTaskRemoved runs when the app is swiped away: the service then tells the
+14         driver alerts are paused and stops itself (the JS that holds the connection is gone).
+15        -->
+16        <service
+16-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:9:5-13:38
+17            android:name="expo.modules.trailerservice.TrailerConnectionService"
+17-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:10:7-74
+18            android:exported="false"
+18-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:11:7-31
+19            android:foregroundServiceType="connectedDevice"
+19-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:12:7-54
+20            android:stopWithTask="false" />
+20-->C:\Users\osujiun\SeniorDesign\Wireless_Trailer_Mobile_App\modules\trailer-service\android\src\main\AndroidManifest.xml:13:7-35
+21    </application>
+22
+23</manifest>

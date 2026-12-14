@@ -15,6 +15,8 @@ import {
   SCAN_SECONDS,
   SERVICE_UUID,
 } from '../constants';
+import { authStorage } from '@/lib/authStorage';
+
 import type { Mac } from '../messages';
 import type { Connector, ScannedIcm, Transport } from '../transport';
 
@@ -72,10 +74,25 @@ function settledState({ default: manager, BleState: states }: BleLibrary) {
   });
 }
 
+/**
+ * iOS state restoration (HANDOFF 9.7). With this key, if iOS ends the app in the background while a
+ * trailer is connected, it relaunches the app on the next Bluetooth event and hands the connection back.
+ * The same key on every start also makes the library reuse one Bluetooth manager.
+ * (Not after the user swipes the app away: iOS never relaunches an app the user closed.)
+ */
+const RESTORE_KEY = 'com.rhitcapstone.wireless.icm';
+const startOptions = () =>
+  Platform.OS === 'ios' ? { showAlert: false, restoreIdentifierKey: RESTORE_KEY } : { showAlert: false };
+
+/** Set once real Bluetooth has connected, so app start can look for a restored link without prompting. */
+const USED_KEY = 'ble.hasConnected';
+/** iOS calls back with the restored connection right after the manager starts; this is plenty. */
+const RESTORE_WAIT_MS = 3000;
+
 async function ensureBluetoothOn(ble: BleLibrary) {
   const { default: manager, BleState: states } = ble;
 
-  await manager.start({ showAlert: false });
+  await manager.start(startOptions());
   let state = await settledState(ble);
 
   if (state === states.Off && Platform.OS === 'android') {
@@ -191,6 +208,8 @@ async function openTransport(ble: BleLibrary, id: string): Promise<Transport> {
       throw new Error(BONDING_REFUSED);
     }
 
+    authStorage?.setItem(USED_KEY, 'true');
+
     let open = true;
     const lost = () => {
       if (!open) return;
@@ -274,5 +293,34 @@ export const bleConnector: Connector = {
     await requestAndroidPermissions();
     await ensureBluetoothOn(ble);
     return openTransport(ble, icm.id);
+  },
+
+  async restore() {
+    // Only on iPhone, and only once this phone has used Bluetooth: starting the manager earlier would
+    // show the Bluetooth permission prompt at app start.
+    if (Platform.OS !== 'ios' || authStorage?.getItem(USED_KEY) !== 'true') return null;
+    let ble: BleLibrary;
+    try {
+      ble = loadBle();
+    } catch {
+      return null;
+    }
+    const { default: manager } = ble;
+    return new Promise<string | null>((resolve) => {
+      let settled = false;
+      const finish = (id: string | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        subscription.remove();
+        resolve(id);
+      };
+      // Subscribed before starting: iOS reports the restored link while the manager is created.
+      const subscription = manager.onCentralManagerWillRestoreState(({ peripherals }) =>
+        finish(peripherals[0]?.id ?? null),
+      );
+      const timer = setTimeout(() => finish(null), RESTORE_WAIT_MS);
+      manager.start(startOptions()).catch(() => finish(null));
+    });
   },
 };

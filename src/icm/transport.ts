@@ -39,4 +39,9 @@ export interface Connector {
   scan(onFound: (icm: ScannedIcm) => void, onFinished: () => void): Promise<() => void>;
   /** Connects, requests the MTU, bonds and subscribes. Rejects with a message fit to show. */
   connect(icm: ScannedIcm): Promise<Transport>;
+  /**
+   * iOS state restoration: when the system relaunched the app with a trailer still connected, resolves
+   * to its Bluetooth ID (connect to it as usual to pick the link back up); otherwise null.
+   */
+  restore?(): Promise<string | null>;
 }

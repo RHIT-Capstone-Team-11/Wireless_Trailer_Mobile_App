@@ -6,7 +6,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useBluetooth } from '@/bluetooth/connection';
 import { Button, Card, FormScreen, ScreenHeader, TextField } from '@/components/ui';
 import { IcmError } from '@/icm/client';
-import { lampName } from '@/icm/describe';
+import { lampName, UPDATE_IN_PROGRESS_TEXT } from '@/icm/describe';
 import type { Mac } from '@/icm/messages';
 import { colors, type } from '@/theme';
 
@@ -31,7 +31,7 @@ export default function RemoveAllLamps() {
     } catch (e) {
       setError(
         e instanceof IcmError && e.reason === 'NOT_NOW'
-          ? 'The trailer is busy (lamp setup or an update). Try again shortly.'
+          ? UPDATE_IN_PROGRESS_TEXT
           : "Couldn't remove the lamps. Check the connection and try again.",
       );
     } finally {

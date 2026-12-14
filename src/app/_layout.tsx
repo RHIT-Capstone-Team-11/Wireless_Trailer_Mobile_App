@@ -5,10 +5,13 @@ import { StatusBar } from 'expo-status-bar';
 import { SessionProvider, useSession } from '@/auth/session';
 import { BluetoothProvider } from '@/bluetooth/connection';
 import { DEV_TOOLS } from '@/lib/devSettings';
+import { useNotificationTaps } from '@/notifications/system';
 import { colors } from '@/theme';
 
 function RootNavigator() {
   const { user, isLoading } = useSession();
+  // Tapping a notification opens the lamp or Home. Waits until the session (and so the routes) is ready.
+  useNotificationTaps(!isLoading && !!user);
 
   if (isLoading) {
     return (
