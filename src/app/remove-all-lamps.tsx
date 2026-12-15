@@ -8,6 +8,7 @@ import { Button, Card, FormScreen, ScreenHeader, TextField } from '@/components/
 import { IcmError } from '@/icm/client';
 import { lampName, UPDATE_IN_PROGRESS_TEXT } from '@/icm/describe';
 import type { Mac } from '@/icm/messages';
+import { forgetLamps } from '@/lamps/positions';
 import { colors, type } from '@/theme';
 
 const CONFIRM_WORD = 'REMOVE';
@@ -26,7 +27,9 @@ export default function RemoveAllLamps() {
     setBusy(true);
     setError(null);
     try {
-      setResults(await client.removeAll());
+      const removed = await client.removeAll();
+      setResults(removed);
+      if (icm) void forgetLamps(icm.serial, removed.map((r) => r.mac));
       await refresh().catch(() => {});
     } catch (e) {
       setError(

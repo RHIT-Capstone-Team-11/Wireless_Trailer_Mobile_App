@@ -9,6 +9,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useBluetooth } from '@/bluetooth/connection';
 import { confirmAction, showMessage } from '@/components/dialogs';
 import { SIGNAL_NAMES, SignalChips } from '@/components/SignalChips';
+import { TrailerLayout } from '@/components/TrailerLayout';
 import { Button, Card, FormScreen, ProgressBar, ScreenHeader, TextField } from '@/components/ui';
 import { IcmError } from '@/icm/client';
 import { BLINK_TIMEOUT_S, FAIL_TEXT, LABEL_MAX, OUTPUTS, type Signal } from '@/icm/constants';
@@ -17,6 +18,8 @@ import { filterTextInput, validateLabel, validateSignals, type LampStatus } from
 import { decodeRecords, RECORD_BYTES, recordsToCsv } from '@/icm/records';
 import { lampDisconnected } from '@/icm/trailerState';
 import { downloadLog, TransferCancelled, type LogDownload } from '@/icm/transfers';
+import { sideMismatch, type LampPosition } from '@/lamps/layout';
+import { forgetLamps, useLampPositions } from '@/lamps/positions';
 import { shareTextFile } from '@/lib/files';
 import { getLogCursor, getTripClock, setLogCursor } from '@/logs/store';
 import { colors, type } from '@/theme';
@@ -53,6 +56,8 @@ export default function LampDetail() {
   const { status: link, client, trailer, icm, refresh } = useBluetooth();
   const lamp = trailer.lamps.find((l) => l.mac === mac);
   const lampStatus = mac ? trailer.status[mac] : undefined;
+  const [blinking, setBlinking] = useState(false);
+  const { positions } = useLampPositions(icm?.serial);
 
   // Live view: the status stream runs only while this screen is open (protocol section 6).
   useEffect(() => {
@@ -83,11 +88,27 @@ export default function LampDetail() {
   return (
     <FormScreen>
       <ScreenHeader eyebrow={icm.name} title={lamp.label} />
+      <View style={{ marginBottom: 16 }}>
+        <TrailerLayout mode="lamp" mac={mac} blinking={blinking} />
+      </View>
+      <FindLamp mac={mac} onBlinkingChange={setBlinking} />
       <Diagnostics online={!lampDisconnected(lamp, lampStatus)} status={lampStatus} signals={lamp.signals} mac={mac} />
-      <FindLamp mac={mac} />
-      <EditLamp key={`${lamp.label}|${lamp.signals.join()}`} mac={mac} label={lamp.label} signals={lamp.signals} />
+      <EditLamp
+        key={`${lamp.label}|${lamp.signals.join()}`}
+        mac={mac}
+        label={lamp.label}
+        signals={lamp.signals}
+        position={positions[mac]}
+      />
       <LampLog mac={mac} label={lamp.label} trailerName={icm.name} serial={icm.serial} />
-      <RemoveLamp mac={mac} label={lamp.label} onRemoved={() => refresh().catch(() => {})} />
+      <RemoveLamp
+        mac={mac}
+        label={lamp.label}
+        onRemoved={() => {
+          void forgetLamps(icm.serial, [mac]);
+          refresh().catch(() => {});
+        }}
+      />
     </FormScreen>
   );
 }
@@ -140,11 +161,14 @@ function Diagnostics({
   );
 }
 
-function FindLamp({ mac }: { mac: string }) {
+function FindLamp({ mac, onBlinkingChange }: { mac: string; onBlinkingChange: (blinking: boolean) => void }) {
   const { client } = useBluetooth();
   const [blinking, setBlinking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The diagram above blinks with the lamp.
+  useEffect(() => onBlinkingChange(blinking), [blinking, onBlinkingChange]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stop = useCallback(async () => {
@@ -206,7 +230,17 @@ function FindLamp({ mac }: { mac: string }) {
   );
 }
 
-function EditLamp({ mac, label: savedLabel, signals: savedSignals }: { mac: string; label: string; signals: Signal[] }) {
+function EditLamp({
+  mac,
+  label: savedLabel,
+  signals: savedSignals,
+  position,
+}: {
+  mac: string;
+  label: string;
+  signals: Signal[];
+  position: LampPosition | undefined;
+}) {
   const { client, refresh } = useBluetooth();
   const [label, setLabel] = useState(savedLabel);
   const [signals, setSignals] = useState<Signal[]>(savedSignals);
@@ -252,6 +286,7 @@ function EditLamp({ mac, label: savedLabel, signals: savedSignals }: { mac: stri
           setSignals(next);
         }}
       />
+      {sideMismatch(position, signals) && <Text style={styles.warning}>{sideMismatch(position, signals)}</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
       {saved && !changed && <Text style={styles.ok}>Saved on the trailer.</Text>}
       <Button label="Save changes" onPress={save} busy={saving} disabled={!changed} />
@@ -416,4 +451,5 @@ const styles = StyleSheet.create({
   rowValue: { fontSize: 14, fontWeight: '700', color: colors.text, flexShrink: 1, textAlign: 'right' },
   error: { color: colors.danger, fontSize: 13, marginBottom: 10 },
   ok: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 8 },
+  warning: { color: colors.amberText, fontSize: 13, fontWeight: '600', marginBottom: 10 },
 });

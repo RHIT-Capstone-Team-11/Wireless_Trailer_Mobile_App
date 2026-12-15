@@ -4,12 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 
-import { initials, useSession } from '@/auth/session';
 import { useBluetooth } from '@/bluetooth/connection';
 import { confirmAction } from '@/components/dialogs';
 import { Wordmark } from '@/components/Wordmark';
+import { TrailerLayout } from '@/components/TrailerLayout';
 import { TrailerFaults, TrailerStatus } from '@/components/TrailerStatus';
-import { Card, IconTile, Pill, SectionHeader } from '@/components/ui';
+import { ViewSwitch } from '@/components/ViewSwitch';
+import { Button, Card, IconTile, Pill, SectionHeader } from '@/components/ui';
 import type { Equipment } from '@/equipment/api';
 import { useEquipment } from '@/equipment/useEquipment';
 import { NAME_MAX } from '@/icm/constants';
@@ -17,11 +18,12 @@ import { filterTextInput, validateName } from '@/icm/messages';
 import { colors, radius, type } from '@/theme';
 
 export default function Home() {
-  const { user } = useSession();
   const { status, error, icm, client, connect, disconnect } = useBluetooth();
   const equipment = useEquipment();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // Overview: trailer and lamp lists. Layout: the trailer diagram. Alerts and the connection card show in both.
+  const [view, setView] = useState<'overview' | 'layout'>('overview');
   const connectedDeviceId = icm?.id ?? null;
   // An outdated ICM is still connected (for its update), so it can be disconnected too.
   const linkUp = status === 'connected' || status === 'icm-outdated';
@@ -88,11 +90,15 @@ export default function Home() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Wordmark />
-          <Pressable onPress={() => router.navigate('/menu')} accessibilityLabel="Open account menu">
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials(user?.name ?? '')}</Text>
-            </View>
-          </Pressable>
+          {/* The account menu is in the tab bar. */}
+          <ViewSwitch
+            options={[
+              { value: 'overview', label: 'Overview', icon: 'list' },
+              { value: 'layout', label: 'Layout', icon: 'map' },
+            ]}
+            value={view}
+            onChange={setView}
+          />
         </View>
 
         <TrailerFaults />
@@ -137,151 +143,174 @@ export default function Home() {
           </Pressable>
         </View>
 
-        <SectionHeader
-          eyebrow="Connections"
-          title="Your trailer"
-          right={
-            shown ? (
+        {view === 'layout' ? (
+          <LayoutView trailerName={linkUp ? connectedName : (shown?.name ?? null)} />
+        ) : (
+          <>
+          <SectionHeader
+            eyebrow="Connections"
+            title="Your trailer"
+            right={
+              shown ? (
+                <Pressable
+                  onPress={() => setSwitcherOpen((open) => !open)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch trailer"
+                  accessibilityState={{ expanded: switcherOpen }}
+                  hitSlop={8}
+                  style={styles.switchButton}>
+                  <Text style={styles.addText}>Switch</Text>
+                  <Feather name={switcherOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.text} />
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => router.push('/add-equipment')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add a trailer"
+                  hitSlop={8}>
+                  <Text style={styles.addText}>+ Add</Text>
+                </Pressable>
+              )
+            }
+          />
+          {shown && switcherOpen && (
+            <Card style={styles.switcher}>
+              {others.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => switchTo(item)}
+                  disabled={connecting}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.bleDeviceId ? `Switch to and connect ${item.name}` : `Switch to ${item.name}`}
+                  accessibilityState={{ disabled: connecting }}
+                  style={({ pressed }) => [styles.option, (pressed || connecting) && { opacity: 0.6 }]}>
+                  <Feather name="truck" size={18} color={colors.text} />
+                  <Text style={styles.optionText} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={type.caption}>{item.bleDeviceId ? 'Connect' : 'No module'}</Text>
+                </Pressable>
+              ))}
               <Pressable
-                onPress={() => setSwitcherOpen((open) => !open)}
+                onPress={() => {
+                  setSwitcherOpen(false);
+                  router.push('/add-equipment');
+                }}
                 accessibilityRole="button"
-                accessibilityLabel="Switch trailer"
-                accessibilityState={{ expanded: switcherOpen }}
-                hitSlop={8}
-                style={styles.switchButton}>
-                <Text style={styles.addText}>Switch</Text>
-                <Feather name={switcherOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.text} />
+                style={({ pressed }) => [styles.option, styles.lastOption, pressed && { opacity: 0.6 }]}>
+                <Feather name="plus" size={18} color={colors.text} />
+                <Text style={styles.optionText}>Add a trailer</Text>
               </Pressable>
-            ) : (
-              <Pressable
-                onPress={() => router.push('/add-equipment')}
-                accessibilityRole="button"
-                accessibilityLabel="Add a trailer"
-                hitSlop={8}>
-                <Text style={styles.addText}>+ Add</Text>
-              </Pressable>
-            )
-          }
-        />
-        {shown && switcherOpen && (
-          <Card style={styles.switcher}>
-            {others.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => switchTo(item)}
-                disabled={connecting}
-                accessibilityRole="button"
-                accessibilityLabel={item.bleDeviceId ? `Switch to and connect ${item.name}` : `Switch to ${item.name}`}
-                accessibilityState={{ disabled: connecting }}
-                style={({ pressed }) => [styles.option, (pressed || connecting) && { opacity: 0.6 }]}>
-                <Feather name="truck" size={18} color={colors.text} />
-                <Text style={styles.optionText} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={type.caption}>{item.bleDeviceId ? 'Connect' : 'No module'}</Text>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => {
-                setSwitcherOpen(false);
-                router.push('/add-equipment');
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.option, styles.lastOption, pressed && { opacity: 0.6 }]}>
-              <Feather name="plus" size={18} color={colors.text} />
-              <Text style={styles.optionText}>Add a trailer</Text>
+            </Card>
+          )}
+          {equipment.isLoading && <ActivityIndicator color={colors.amber} style={{ marginVertical: 16 }} />}
+          {equipment.error && (
+            <Pressable onPress={equipment.refresh} accessibilityRole="button" style={{ marginBottom: 12 }}>
+              <Text style={styles.listError}>{equipment.error}</Text>
+              <Text style={styles.retryText}>Tap to try again</Text>
             </Pressable>
-          </Card>
-        )}
-        {equipment.isLoading && <ActivityIndicator color={colors.amber} style={{ marginVertical: 16 }} />}
-        {equipment.error && (
-          <Pressable onPress={equipment.refresh} accessibilityRole="button" style={{ marginBottom: 12 }}>
-            <Text style={styles.listError}>{equipment.error}</Text>
-            <Text style={styles.retryText}>Tap to try again</Text>
-          </Pressable>
-        )}
-        {!equipment.isLoading && !equipment.error && equipment.items.length === 0 && (
-          <Card style={styles.empty}>
-            <Text style={styles.rowTitle}>No trailers yet</Text>
-            <Text style={type.caption}>Tap + Add to set up a trailer and its in-cab module.</Text>
-          </Card>
-        )}
-        <View>
-          {[shown].filter((item) => item !== null).map((item) => {
-            const deviceId = item.bleDeviceId;
-            const isConnected = connected && !!deviceId && deviceId === connectedDeviceId;
-            const canConnect = status === 'disconnected' && !!deviceId;
-            const canLink = !deviceId && !!linkableId;
-            const onPress = canConnect
-              ? () => connectTo(item)
-              : canLink
-                ? () => equipment.link(item.id, linkableId, icm?.name ?? 'In-cab module')
-                : undefined;
-            return (
-              <Pressable
-                key={item.id}
-                onPress={onPress}
-                disabled={!onPress}
-                accessibilityLabel={
-                  canConnect ? `Connect to ${item.name}` : canLink ? `Link ${item.name} to ${icm?.name ?? 'the connected in-cab module'}` : item.name
-                }>
-                <Card style={styles.row}>
-                  <IconTile name="truck" size={46} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{item.name}</Text>
-                    <Text style={type.caption}>
-                      {deviceId
-                        ? `In-cab module ending ${deviceId.slice(-5)}`
-                        : canLink
-                          ? 'Tap to link the connected in-cab module'
-                          : 'No in-cab module linked'}
-                    </Text>
-                  </View>
-                  <Pill
-                    label={
-                      isConnected
-                        ? 'Connected'
-                        : canConnect
-                          ? 'Connect'
+          )}
+          {!equipment.isLoading && !equipment.error && equipment.items.length === 0 && (
+            <Card style={styles.empty}>
+              <Text style={styles.rowTitle}>No trailers yet</Text>
+              <Text style={type.caption}>Tap + Add to set up a trailer and its in-cab module.</Text>
+            </Card>
+          )}
+          <View>
+            {[shown].filter((item) => item !== null).map((item) => {
+              const deviceId = item.bleDeviceId;
+              const isConnected = connected && !!deviceId && deviceId === connectedDeviceId;
+              const canConnect = status === 'disconnected' && !!deviceId;
+              const canLink = !deviceId && !!linkableId;
+              const onPress = canConnect
+                ? () => connectTo(item)
+                : canLink
+                  ? () => equipment.link(item.id, linkableId, icm?.name ?? 'In-cab module')
+                  : undefined;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={onPress}
+                  disabled={!onPress}
+                  accessibilityLabel={
+                    canConnect ? `Connect to ${item.name}` : canLink ? `Link ${item.name} to ${icm?.name ?? 'the connected in-cab module'}` : item.name
+                  }>
+                  <Card style={styles.row}>
+                    <IconTile name="truck" size={46} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{item.name}</Text>
+                      <Text style={type.caption}>
+                        {deviceId
+                          ? `In-cab module ending ${deviceId.slice(-5)}`
                           : canLink
-                            ? 'Link'
-                            : deviceId
-                              ? 'Offline'
-                              : 'No module'
-                    }
-                  />
-                  <Pressable
-                    onPress={() => removeItem(item)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${item.name}`}
-                    hitSlop={8}>
-                    <Feather name="trash-2" size={18} color={colors.textMuted} />
-                  </Pressable>
-                </Card>
-              </Pressable>
-            );
-          })}
-        </View>
+                            ? 'Tap to link the connected in-cab module'
+                            : 'No in-cab module linked'}
+                      </Text>
+                    </View>
+                    <Pill
+                      label={
+                        isConnected
+                          ? 'Connected'
+                          : canConnect
+                            ? 'Connect'
+                            : canLink
+                              ? 'Link'
+                              : deviceId
+                                ? 'Offline'
+                                : 'No module'
+                      }
+                    />
+                    <Pressable
+                      onPress={() => removeItem(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${item.name}`}
+                      hitSlop={8}>
+                      <Feather name="trash-2" size={18} color={colors.textMuted} />
+                    </Pressable>
+                  </Card>
+                </Pressable>
+              );
+            })}
+          </View>
 
-        <TrailerStatus trailerName={linkUp ? connectedName : (shown?.name ?? null)} />
+          <TrailerStatus trailerName={linkUp ? connectedName : (shown?.name ?? null)} />
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Home's Layout view: the connected trailer's diagram, or what to do first. */
+function LayoutView({ trailerName }: { trailerName: string | null }) {
+  const { status, trailer } = useBluetooth();
+  return (
+    <View style={{ marginTop: 16 }}>
+      <SectionHeader eyebrow={trailerName ?? 'Trailer'} title="Layout" />
+      {status !== 'connected' ? (
+        <Card style={styles.empty}>
+          <Text style={styles.rowTitle}>Not connected</Text>
+          <Text style={type.caption}>
+            Connect to {trailerName ?? 'a trailer'} above to see where its lamps are.
+          </Text>
+        </Card>
+      ) : trailer.lamps.length === 0 ? (
+        <Card style={styles.empty}>
+          <Text style={styles.rowTitle}>No lamps set up yet</Text>
+          <Text style={type.caption}>Set up this trailer&apos;s lamps, then place them on the layout.</Text>
+          <Button label="Set up lamps" icon="plus" variant="secondary" onPress={() => router.push('/setup-lamps')} style={{ marginTop: 12 }} />
+        </Card>
+      ) : (
+        <TrailerLayout mode="overview" />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 32 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { color: colors.textOnInk, fontWeight: '700', fontSize: 15 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 },
   statusCard: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: 16 },
   statusTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   statusLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 12 },

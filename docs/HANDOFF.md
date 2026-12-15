@@ -606,6 +606,7 @@ Additions this phase needs:
 | Blinking state | Lamp setup must show which lamp is flashing | A gently pulsing row or icon at about 2 Hz, with text, not color alone |
 | Alert banner | Alerts must be visible from Home | Full-width card under the status card, level color strip, Silence button |
 | Progress views | Log downloads and updates take time | Progress bar with bytes / lamps and a Cancel where allowed |
+| Trailer layout diagram (added Dec 2026) | Shows where each lamp is; placing a lamp during setup suggests its name and signals | Top-down truck + trailer (`TrailerDiagram`, `TrailerLayout`); lamps dragged into place; the blinking lamp (`FLASH`) blinks on the diagram at 2 Hz; the truck's wired brake lights are fixed reference marks. Positions live in the cloud (`lamp_positions`, by ICM serial + lamp MAC; per user until M2/M3 moves them to the company's trailers), never on the ICM |
 
 Dark mode is planned for later (D32); using `theme.ts` tokens everywhere (no raw hex in screens) will
 make it easy to add.

@@ -7,6 +7,7 @@ import Feather from '@expo/vector-icons/Feather';
 
 import { useBluetooth } from '@/bluetooth/connection';
 import { SIGNAL_NAMES, SignalChips } from '@/components/SignalChips';
+import { TrailerLayout } from '@/components/TrailerLayout';
 import { Button, Card, FormScreen, ScreenHeader, TextField } from '@/components/ui';
 import { IcmError } from '@/icm/client';
 import { FAIL_TEXT, LABEL_MAX, MAX_LAMPS, type Signal } from '@/icm/constants';
@@ -19,6 +20,8 @@ import {
   startPairing,
   type FoundLamp,
 } from '@/icm/pairing';
+import { sideMismatch, suggestFor, type LampPosition } from '@/lamps/layout';
+import { useLampPositions } from '@/lamps/positions';
 import { colors, type } from '@/theme';
 
 type Phase = 'starting' | 'pairing' | 'finishing' | 'ended' | 'failed';
@@ -42,6 +45,9 @@ export default function SetUpLamps() {
   const [problem, setProblem] = useState<string | null>(null);
   const [pairing, setPairing] = useState(startPairing);
   const [attempt, setAttempt] = useState(0);
+  // Name and signals suggested from where each new lamp was dropped on the diagram.
+  const [suggestions, setSuggestions] = useState<Record<Mac, { label: string; signals: Signal[] }>>({});
+  const { positions } = useLampPositions(icm?.serial);
   // Whether the ICM is in pairing mode, so leaving the screen can end it.
   const activeRef = useRef(false);
 
@@ -156,6 +162,25 @@ export default function SetUpLamps() {
             {onTrailer} of {MAX_LAMPS} lamps on this trailer
           </Text>
 
+          {(pairing.blinking || onTrailer > 0) && (
+            <View style={{ marginTop: 16 }}>
+              <TrailerLayout
+                mode="setup"
+                newLamps={
+                  pairing.blinking && pairing.found.some((l) => l.mac === pairing.blinking)
+                    ? [{ mac: pairing.blinking, label: `Lamp ${pairing.blinking.slice(-5)}`, tone: 'new' }]
+                    : []
+                }
+                blinkingMac={pairing.blinking}
+                onPlaced={(mac, position) => {
+                  if (pairing.found.some((l) => l.mac === mac)) {
+                    setSuggestions((s) => ({ ...s, [mac]: suggestFor(position) }));
+                  }
+                }}
+              />
+            </View>
+          )}
+
           <Text style={[type.eyebrow, styles.sectionLabel]}>Nearby lamps</Text>
           {phase === 'starting' ? (
             <Card style={styles.searching}>
@@ -176,6 +201,8 @@ export default function SetUpLamps() {
                   blinking={pairing.blinking === lamp.mac}
                   notice={pairing.notice?.mac === lamp.mac ? pairing.notice.text : null}
                   full={onTrailer >= MAX_LAMPS}
+                  suggestion={suggestions[lamp.mac] ?? null}
+                  position={positions[lamp.mac]}
                   onPick={() => pick(lamp.mac)}
                   onSave={async (label, signals) => {
                     if (!client) return;
@@ -226,6 +253,8 @@ function FoundRow({
   blinking,
   notice,
   full,
+  suggestion,
+  position,
   onPick,
   onSave,
 }: {
@@ -233,6 +262,9 @@ function FoundRow({
   blinking: boolean;
   notice: string | null;
   full: boolean;
+  /** From where the lamp was dropped on the diagram; fills in whatever the user hasn't typed or picked. */
+  suggestion: { label: string; signals: Signal[] } | null;
+  position: LampPosition | undefined;
   onPick: () => void;
   onSave: (label: string, signals: Signal[]) => Promise<void>;
 }) {
@@ -240,6 +272,17 @@ function FoundRow({
   const [signals, setSignals] = useState<Signal[]>(['RUN']);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [labelTouched, setLabelTouched] = useState(false);
+  const [signalsTouched, setSignalsTouched] = useState(false);
+
+  // A new suggestion (the lamp was dropped somewhere) fills in what the user hasn't typed or picked.
+  // Done during render, React's pattern for adjusting state when a prop changes.
+  const [seenSuggestion, setSeenSuggestion] = useState(suggestion);
+  if (suggestion !== seenSuggestion) {
+    setSeenSuggestion(suggestion);
+    if (suggestion && !labelTouched) setLabel(suggestion.label);
+    if (suggestion && !signalsTouched) setSignals(suggestion.signals);
+  }
 
   const save = async () => {
     const trimmed = label.trim();
@@ -279,12 +322,27 @@ function FoundRow({
           <TextField
             label="Name this lamp"
             value={label}
-            onChangeText={(text) => setLabel(filterTextInput(text, LABEL_MAX))}
-            placeholder="left tail light"
+            onChangeText={(text) => {
+              setLabelTouched(true);
+              setLabel(filterTextInput(text, LABEL_MAX));
+            }}
+            placeholder={suggestion ? suggestion.label : 'left tail light'}
             maxLength={LABEL_MAX}
             autoFocus
           />
-          <SignalChips value={signals} onChange={setSignals} />
+          <SignalChips
+            value={signals}
+            onChange={(next) => {
+              setSignalsTouched(true);
+              setSignals(next);
+            }}
+          />
+          {!position && (
+            <Text style={[type.caption, { marginBottom: 10 }]}>
+              Tip: drag the blinking lamp on the diagram above to where it is, and its name fills in.
+            </Text>
+          )}
+          {sideMismatch(position, signals) && <Text style={styles.warning}>{sideMismatch(position, signals)}</Text>}
           {error && <Text style={styles.error}>{error}</Text>}
           <Button label="Save lamp" onPress={save} busy={saving} />
         </View>
@@ -304,6 +362,7 @@ const styles = StyleSheet.create({
   noticeText: { fontSize: 13, fontWeight: '700', color: colors.danger, marginTop: 4 },
   form: { paddingHorizontal: 16, paddingBottom: 16 },
   error: { color: colors.danger, fontSize: 13, marginBottom: 10 },
+  warning: { color: colors.amberText, fontSize: 13, fontWeight: '600', marginBottom: 10 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });
